@@ -37,7 +37,9 @@ function getSql() {
   return neon(databaseUrl);
 }
 
-async function ensureTables(sql: ReturnType<typeof neon>) {
+type SqlClient = ReturnType<typeof getSql>;
+
+async function ensureTables(sql: SqlClient) {
   await sql`
     CREATE TABLE IF NOT EXISTS directory_volunteers (
       id TEXT PRIMARY KEY,
