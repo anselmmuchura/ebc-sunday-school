@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 
-export type Gender = 'Male' | 'Female';
+type Gender = 'Male' | 'Female';
 
-export interface DirectoryVolunteer {
+interface DirectoryVolunteer {
   id: string;
   fullName: string;
   phone: string;
@@ -12,14 +12,14 @@ export interface DirectoryVolunteer {
   approved: boolean;
 }
 
-export interface SwapNote {
+interface SwapNote {
   id: string;
   sundayDate: string;
   substituteName: string;
   reason?: string;
 }
 
-export interface VolunteerAssignment {
+interface VolunteerAssignment {
   id: string;
   fullName: string;
   phone: string;
