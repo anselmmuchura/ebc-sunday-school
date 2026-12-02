@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ShieldAlert,
   Calendar,
@@ -17,7 +17,6 @@ import {
   Check,
   Trash2,
   Plus,
-  History,
   Phone,
   Heart,
   Filter,
@@ -27,6 +26,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  RefreshCw,
 } from 'lucide-react';
 
 // ============================================================================
@@ -118,6 +118,17 @@ export interface ComplianceStatus {
   detail: string;
 }
 
+interface ScheduleApiGetResponse {
+  schedule?: ScheduleData;
+  directory?: DirectoryVolunteer[];
+  error?: string;
+}
+
+interface ScheduleApiPostResponse {
+  ok?: boolean;
+  error?: string;
+}
+
 // ============================================================================
 // CONSTANTS & MINISTRY CONFIGURATION (25 ROLES TOTAL)
 // ============================================================================
@@ -152,8 +163,8 @@ const SHORT_MONTHS: readonly string[] = [
   'Dec',
 ];
 
-const AVAILABLE_YEARS: readonly number[] = [2026, 2027];
-const COORDINATOR_PIN = '1234';
+const AVAILABLE_YEARS: readonly number[] = [2027, 2028];
+const COORDINATOR_PIN = '2001';
 
 const ROLE_GROUPS: RoleGroup[] = [
   {
@@ -298,222 +309,6 @@ const ROLE_GROUPS: RoleGroup[] = [
 const TOTAL_ROLES_COUNT = ROLE_GROUPS.reduce((sum, group) => sum + group.slots.length, 0); // 25
 
 // ============================================================================
-// INITIAL APPROVED DIRECTORY & SAMPLE HISTORICAL/ACTIVE DATA
-// ============================================================================
-
-const INITIAL_DIRECTORY: DirectoryVolunteer[] = [
-  { id: 'dir-1', fullName: 'Grace Wanjiku', phone: '+254 712 340 101', gender: 'Female', spouseName: '', approved: true },
-  { id: 'dir-2', fullName: 'Peter Ochieng', phone: '+254 722 411 202', gender: 'Male', spouseName: 'Ruth Mutua', approved: true },
-  { id: 'dir-3', fullName: 'Ruth Mutua', phone: '+254 723 411 203', gender: 'Female', spouseName: 'Peter Ochieng', approved: true },
-  { id: 'dir-4', fullName: 'David Kamau', phone: '+254 733 512 304', gender: 'Male', spouseName: '', approved: true },
-  { id: 'dir-5', fullName: 'Faith Njeri', phone: '+254 701 613 405', gender: 'Female', spouseName: '', approved: true },
-  { id: 'dir-6', fullName: 'Samuel Kiprop', phone: '+254 714 714 506', gender: 'Male', spouseName: 'Esther Chebet', approved: true },
-  { id: 'dir-7', fullName: 'Esther Chebet', phone: '+254 715 714 507', gender: 'Female', spouseName: 'Samuel Kiprop', approved: true },
-  { id: 'dir-8', fullName: 'Miriam Achieng', phone: '+254 720 815 608', gender: 'Female', spouseName: '', approved: true },
-  { id: 'dir-9', fullName: 'Daniel Mwangi', phone: '+254 725 916 709', gender: 'Male', spouseName: '', approved: true },
-  { id: 'dir-10', fullName: 'Hannah Ndungu', phone: '+254 711 102 810', gender: 'Female', spouseName: '', approved: true },
-  { id: 'dir-11', fullName: 'Joseph Otieno', phone: '+254 734 203 911', gender: 'Male', spouseName: '', approved: true },
-  { id: 'dir-12', fullName: 'Lydia Wambui', phone: '+254 708 304 012', gender: 'Female', spouseName: '', approved: true },
-  { id: 'dir-13', fullName: 'Caleb Njoroge', phone: '+254 719 405 113', gender: 'Male', spouseName: '', approved: true },
-  { id: 'dir-14', fullName: 'Sarah Makena', phone: '+254 728 506 214', gender: 'Female', spouseName: '', approved: true },
-  { id: 'dir-15', fullName: 'Joy Muthoni', phone: '+254 704 607 315', gender: 'Female', spouseName: '', approved: true },
-];
-
-const INITIAL_SCHEDULE: ScheduleData = {
-  // October 2026 (Historical archive - Complete 25/25)
-  '2026-10': {
-    'reg-desk-1': { id: 'a1', fullName: 'Grace Wanjiku', phone: '+254 712 340 101', gender: 'Female', spouseName: '', signedUpAt: '2026-09-20', swaps: [] },
-    'nursery-9am-1': { id: 'a2', fullName: 'Faith Njeri', phone: '+254 701 613 405', gender: 'Female', spouseName: '', signedUpAt: '2026-09-20', swaps: [] },
-    '3-6-9am-teacher': { id: 'a3', fullName: 'Ruth Mutua', phone: '+254 723 411 203', gender: 'Female', spouseName: 'Peter Ochieng', signedUpAt: '2026-09-21', swaps: [] },
-    '3-6-9am-asst': { id: 'a4', fullName: 'David Kamau', phone: '+254 733 512 304', gender: 'Male', spouseName: '', signedUpAt: '2026-09-21', swaps: [] },
-    '7-11-9am-teacher': { id: 'a5', fullName: 'Peter Ochieng', phone: '+254 722 411 202', gender: 'Male', spouseName: 'Ruth Mutua', signedUpAt: '2026-09-21', swaps: [] },
-    '7-11-9am-asst': { id: 'a6', fullName: 'Miriam Achieng', phone: '+254 720 815 608', gender: 'Female', spouseName: '', signedUpAt: '2026-09-22', swaps: [] },
-    'praise-time-1': { id: 'a7', fullName: 'Daniel Mwangi', phone: '+254 725 916 709', gender: 'Male', spouseName: '', signedUpAt: '2026-09-22', swaps: [] },
-    'nursery-10am-teacher': { id: 'a8', fullName: 'Esther Chebet', phone: '+254 715 714 507', gender: 'Female', spouseName: 'Samuel Kiprop', signedUpAt: '2026-09-22', swaps: [] },
-    'nursery-10am-asst1': { id: 'a9', fullName: 'Hannah Ndungu', phone: '+254 711 102 810', gender: 'Female', spouseName: '', signedUpAt: '2026-09-23', swaps: [] },
-    'nursery-10am-asst2': { id: 'a10', fullName: 'Lydia Wambui', phone: '+254 708 304 012', gender: 'Female', spouseName: '', signedUpAt: '2026-09-23', swaps: [] },
-    '3-4-10am-teacher': { id: 'a11', fullName: 'Sarah Makena', phone: '+254 728 506 214', gender: 'Female', spouseName: '', signedUpAt: '2026-09-23', swaps: [] },
-    '3-4-10am-asst1': { id: 'a12', fullName: 'Samuel Kiprop', phone: '+254 714 714 506', gender: 'Male', spouseName: 'Esther Chebet', signedUpAt: '2026-09-24', swaps: [] },
-    '3-4-10am-asst2': { id: 'a13', fullName: 'Joy Muthoni', phone: '+254 704 607 315', gender: 'Female', spouseName: '', signedUpAt: '2026-09-24', swaps: [] },
-    '5-6-10am-teacher': { id: 'a14', fullName: 'Joseph Otieno', phone: '+254 734 203 911', gender: 'Male', spouseName: '', signedUpAt: '2026-09-24', swaps: [] },
-    '5-6-10am-asst1': { id: 'a15', fullName: 'Naomi Wairimu', phone: '+254 710 111 222', gender: 'Female', spouseName: '', signedUpAt: '2026-09-24', swaps: [] },
-    '5-6-10am-asst2': { id: 'a16', fullName: 'Beatrice Atieno', phone: '+254 710 333 444', gender: 'Female', spouseName: '', signedUpAt: '2026-09-25', swaps: [] },
-    '7-8-10am-teacher': { id: 'a17', fullName: 'Caleb Njoroge', phone: '+254 719 405 113', gender: 'Male', spouseName: '', signedUpAt: '2026-09-25', swaps: [] },
-    '7-8-10am-asst1': { id: 'a18', fullName: 'Mercy Cherono', phone: '+254 710 555 666', gender: 'Female', spouseName: '', signedUpAt: '2026-09-25', swaps: [] },
-    '7-8-10am-asst2': { id: 'a19', fullName: 'Paul Maina', phone: '+254 710 777 888', gender: 'Male', spouseName: '', signedUpAt: '2026-09-25', swaps: [] },
-    '9-11-10am-teacher': { id: 'a20', fullName: 'Stephen Kariuki', phone: '+254 710 999 000', gender: 'Male', spouseName: '', signedUpAt: '2026-09-26', swaps: [] },
-    '9-11-10am-asst1': { id: 'a21', fullName: 'Rebecca Moraa', phone: '+254 711 222 333', gender: 'Female', spouseName: '', signedUpAt: '2026-09-26', swaps: [] },
-    '9-11-10am-asst2': { id: 'a22', fullName: 'Tabitha Kendi', phone: '+254 711 444 555', gender: 'Female', spouseName: '', signedUpAt: '2026-09-26', swaps: [] },
-    'hall-monitor-1': { id: 'a23', fullName: 'Isaac Barasa', phone: '+254 711 666 777', gender: 'Male', spouseName: '', signedUpAt: '2026-09-27', swaps: [] },
-    'hall-monitor-2': { id: 'a24', fullName: 'Phoebe Syombua', phone: '+254 711 888 999', gender: 'Female', spouseName: '', signedUpAt: '2026-09-27', swaps: [] },
-    'afternoon-minder-1': { id: 'a25', fullName: 'Eunice Nyambura', phone: '+254 712 000 111', gender: 'Female', spouseName: '', signedUpAt: '2026-09-27', swaps: [] },
-  },
-
-  // November 2026 (Historical archive - 18/25)
-  '2026-11': {
-    'reg-desk-1': { id: 'n1', fullName: 'Hannah Ndungu', phone: '+254 711 102 810', gender: 'Female', spouseName: '', signedUpAt: '2026-10-22', swaps: [] },
-    'nursery-9am-1': { id: 'n2', fullName: 'Lydia Wambui', phone: '+254 708 304 012', gender: 'Female', spouseName: '', signedUpAt: '2026-10-22', swaps: [] },
-    '3-6-9am-teacher': { id: 'n3', fullName: 'David Kamau', phone: '+254 733 512 304', gender: 'Male', spouseName: '', signedUpAt: '2026-10-23', swaps: [] },
-    '3-6-9am-asst': { id: 'n4', fullName: 'Grace Wanjiku', phone: '+254 712 340 101', gender: 'Female', spouseName: '', signedUpAt: '2026-10-23', swaps: [] },
-    '7-11-9am-teacher': { id: 'n5', fullName: 'Faith Njeri', phone: '+254 701 613 405', gender: 'Female', spouseName: '', signedUpAt: '2026-10-24', swaps: [] },
-    '7-11-9am-asst': { id: 'n6', fullName: 'Daniel Mwangi', phone: '+254 725 916 709', gender: 'Male', spouseName: '', signedUpAt: '2026-10-24', swaps: [] },
-    'praise-time-1': { id: 'n7', fullName: 'Joy Muthoni', phone: '+254 704 607 315', gender: 'Female', spouseName: '', signedUpAt: '2026-10-24', swaps: [] },
-    'nursery-10am-teacher': { id: 'n8', fullName: 'Miriam Achieng', phone: '+254 720 815 608', gender: 'Female', spouseName: '', signedUpAt: '2026-10-25', swaps: [] },
-    'nursery-10am-asst1': { id: 'n9', fullName: 'Sarah Makena', phone: '+254 728 506 214', gender: 'Female', spouseName: '', signedUpAt: '2026-10-25', swaps: [] },
-    'nursery-10am-asst2': { id: 'n10', fullName: 'Ruth Mutua', phone: '+254 723 411 203', gender: 'Female', spouseName: 'Peter Ochieng', signedUpAt: '2026-10-25', swaps: [] },
-    '3-4-10am-teacher': { id: 'n11', fullName: 'Esther Chebet', phone: '+254 715 714 507', gender: 'Female', spouseName: 'Samuel Kiprop', signedUpAt: '2026-10-26', swaps: [] },
-    '3-4-10am-asst1': { id: 'n12', fullName: 'Joseph Otieno', phone: '+254 734 203 911', gender: 'Male', spouseName: '', signedUpAt: '2026-10-26', swaps: [] },
-    '5-6-10am-teacher': { id: 'n13', fullName: 'Peter Ochieng', phone: '+254 722 411 202', gender: 'Male', spouseName: 'Ruth Mutua', signedUpAt: '2026-10-27', swaps: [] },
-    '5-6-10am-asst1': { id: 'n14', fullName: 'Naomi Wairimu', phone: '+254 710 111 222', gender: 'Female', spouseName: '', signedUpAt: '2026-10-27', swaps: [] },
-    '7-8-10am-teacher': { id: 'n15', fullName: 'Samuel Kiprop', phone: '+254 714 714 506', gender: 'Male', spouseName: 'Esther Chebet', signedUpAt: '2026-10-28', swaps: [] },
-    '7-8-10am-asst1': { id: 'n16', fullName: 'Rebecca Moraa', phone: '+254 711 222 333', gender: 'Female', spouseName: '', signedUpAt: '2026-10-28', swaps: [] },
-    'hall-monitor-1': { id: 'n17', fullName: 'Caleb Njoroge', phone: '+254 719 405 113', gender: 'Male', spouseName: '', signedUpAt: '2026-10-28', swaps: [] },
-    'hall-monitor-2': { id: 'n18', fullName: 'Beatrice Atieno', phone: '+254 710 333 444', gender: 'Female', spouseName: '', signedUpAt: '2026-10-28', swaps: [] },
-  },
-
-  // December 2026 (Current active month - 11/25 filled, open for signups)
-  '2026-12': {
-    'reg-desk-1': {
-      id: 'd1',
-      fullName: 'Grace Wanjiku',
-      phone: '+254 712 340 101',
-      gender: 'Female',
-      spouseName: '',
-      signedUpAt: '2026-11-24',
-      swaps: [],
-    },
-    'nursery-9am-1': {
-      id: 'd2',
-      fullName: 'Faith Njeri',
-      phone: '+254 701 613 405',
-      gender: 'Female',
-      spouseName: '',
-      signedUpAt: '2026-11-24',
-      swaps: [
-        {
-          id: 'sw-1',
-          sundayDate: 'Sun, Dec 20',
-          substituteName: 'Hannah Ndungu',
-          reason: 'Traveling upcountry for family event',
-        },
-      ],
-    },
-    '3-6-9am-teacher': {
-      id: 'd3',
-      fullName: 'Peter Ochieng',
-      phone: '+254 722 411 202',
-      gender: 'Male',
-      spouseName: 'Ruth Mutua',
-      signedUpAt: '2026-11-25',
-      swaps: [],
-    },
-    '7-11-9am-teacher': {
-      id: 'd4',
-      fullName: 'Ruth Mutua',
-      phone: '+254 723 411 203',
-      gender: 'Female',
-      spouseName: 'Peter Ochieng',
-      signedUpAt: '2026-11-25',
-      swaps: [],
-    },
-    'praise-time-1': {
-      id: 'd5',
-      fullName: 'Daniel Mwangi',
-      phone: '+254 725 916 709',
-      gender: 'Male',
-      spouseName: '',
-      signedUpAt: '2026-11-26',
-      swaps: [],
-    },
-    'nursery-10am-teacher': {
-      id: 'd6',
-      fullName: 'Miriam Achieng',
-      phone: '+254 720 815 608',
-      gender: 'Female',
-      spouseName: '',
-      signedUpAt: '2026-11-26',
-      swaps: [],
-    },
-    'nursery-10am-asst1': {
-      id: 'd7',
-      fullName: 'Lydia Wambui',
-      phone: '+254 708 304 012',
-      gender: 'Female',
-      spouseName: '',
-      signedUpAt: '2026-11-27',
-      swaps: [],
-    },
-    '3-4-10am-teacher': {
-      id: 'd8',
-      fullName: 'Esther Chebet',
-      phone: '+254 715 714 507',
-      gender: 'Female',
-      spouseName: 'Samuel Kiprop',
-      signedUpAt: '2026-11-28',
-      swaps: [],
-    },
-    '5-6-10am-teacher': {
-      id: 'd9',
-      fullName: 'David Kamau',
-      phone: '+254 733 512 304',
-      gender: 'Male',
-      spouseName: '',
-      signedUpAt: '2026-11-29',
-      swaps: [],
-    },
-    '7-8-10am-teacher': {
-      id: 'd10',
-      fullName: 'Sarah Makena',
-      phone: '+254 728 506 214',
-      gender: 'Female',
-      spouseName: '',
-      signedUpAt: '2026-11-30',
-      swaps: [],
-    },
-    'hall-monitor-1': {
-      id: 'd11',
-      fullName: 'Joseph Otieno',
-      phone: '+254 734 203 911',
-      gender: 'Male',
-      spouseName: '',
-      signedUpAt: '2026-12-01',
-      swaps: [],
-    },
-  },
-
-  // January 2027 (Early signups - 3/25)
-  '2027-01': {
-    'reg-desk-1': {
-      id: 'j1',
-      fullName: 'Hannah Ndungu',
-      phone: '+254 711 102 810',
-      gender: 'Female',
-      spouseName: '',
-      signedUpAt: '2026-12-01',
-      swaps: [],
-    },
-    'nursery-9am-1': {
-      id: 'j2',
-      fullName: 'Joy Muthoni',
-      phone: '+254 704 607 315',
-      gender: 'Female',
-      spouseName: '',
-      signedUpAt: '2026-12-01',
-      swaps: [],
-    },
-    '3-6-9am-teacher': {
-      id: 'j3',
-      fullName: 'Caleb Njoroge',
-      phone: '+254 719 405 113',
-      gender: 'Male',
-      spouseName: '',
-      signedUpAt: '2026-12-02',
-      swaps: [],
-    },
-  },
-};
-
-// ============================================================================
 // DATE & SAFEGUARDING HELPER FUNCTIONS
 // ============================================================================
 
@@ -546,12 +341,9 @@ function getMonthKey(year: number, monthIndex: number): string {
 
 function getMonthStatusLabel(
   year: number,
-  monthIndex: number,
   filledCount: number
 ): { label: string; tone: BadgeTone } {
-  // Current reference date: December 2026
-  const isPast = year < 2026 || (year === 2026 && monthIndex < 11);
-  if (isPast) {
+  if (year < 2027) {
     return { label: 'Archived', tone: 'stone' };
   }
   if (filledCount === TOTAL_ROLES_COUNT) {
@@ -607,7 +399,6 @@ function getGroupCompliance(
     };
   }
 
-  // Two-Adult Rule classes
   if (assignedVolunteers.length < 2) {
     const existingGender = assignedVolunteers[0]?.gender;
     const neededGender = existingGender === 'Male' ? 'Female' : 'Male';
@@ -618,7 +409,6 @@ function getGroupCompliance(
     };
   }
 
-  // Check married couple violation
   for (let i = 0; i < assignedVolunteers.length; i++) {
     for (let j = i + 1; j < assignedVolunteers.length; j++) {
       const a = assignedVolunteers[i];
@@ -678,7 +468,7 @@ function validateSignup({
   const cleanSpouse = spouseName.trim();
 
   if (!cleanName) {
-    return { valid: false, error: 'Please select or enter the volunteer’s full name.' };
+    return { valid: false, error: 'Please enter the volunteer’s full name.' };
   }
   if (!cleanPhone) {
     return { valid: false, error: 'Please enter a valid WhatsApp phone number.' };
@@ -691,7 +481,6 @@ function validateSignup({
     return { valid: false, error: 'Spouse name cannot be the same as the volunteer name.' };
   }
 
-  // Rule: One role per volunteer per month
   for (const [existingSlotId, existingVol] of Object.entries(monthAssignments)) {
     if (existingSlotId !== slotId && normalizeName(existingVol.fullName) === normName) {
       const existingGroup = ROLE_GROUPS.find((g) =>
@@ -706,7 +495,6 @@ function validateSignup({
     }
   }
 
-  // Rule: Nursery female-only restriction (Point #2)
   if (group.policyType === 'nursery_female_only' && gender !== 'Female') {
     return {
       valid: false,
@@ -715,14 +503,12 @@ function validateSignup({
     };
   }
 
-  // Rule: Two-Adult classroom checks
   if (group.policyType === 'two_adult_class') {
     const otherVolunteers: VolunteerAssignment[] = group.slots
       .filter((s) => s.id !== slotId)
       .map((s) => monthAssignments[s.id])
       .filter((v): v is VolunteerAssignment => Boolean(v));
 
-    // Married couple check (Point #1)
     for (const other of otherVolunteers) {
       const otherNorm = normalizeName(other.fullName);
       const otherSpouseNorm = normalizeName(other.spouseName);
@@ -737,7 +523,6 @@ function validateSignup({
       }
     }
 
-    // Mixed-gender Two-Adult Rule check when filling the final remaining slot in a class
     if (otherVolunteers.length === group.slots.length - 1) {
       const combinedGenders: Gender[] = [...otherVolunteers.map((v) => v.gender), gender];
       const hasFemale = combinedGenders.includes('Female');
@@ -768,20 +553,24 @@ function validateSignup({
 // ============================================================================
 
 export default function SundaySchoolSchedulePage() {
-  // Navigation & View States
+  // Navigation & View States (Starts in January 2027)
   const [viewMode, setViewMode] = useState<ViewMode>('volunteer');
   const [calendarScope, setCalendarScope] = useState<CalendarScope>('month');
-  const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [selectedMonth, setSelectedMonth] = useState<number>(11); // December 2026
+  const [selectedYear, setSelectedYear] = useState<number>(2027);
+  const [selectedMonth, setSelectedMonth] = useState<number>(0); // January 2027
   const [policyExpanded, setPolicyExpanded] = useState<boolean>(true);
 
   // Filters
   const [shiftFilter, setShiftFilter] = useState<ShiftFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Schedule & Directory State
-  const [schedule, setSchedule] = useState<ScheduleData>(INITIAL_SCHEDULE);
-  const [directory, setDirectory] = useState<DirectoryVolunteer[]>(INITIAL_DIRECTORY);
+  // Database State (Starts completely blank)
+  const [schedule, setSchedule] = useState<ScheduleData>({});
+  const [directory, setDirectory] = useState<DirectoryVolunteer[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [dbError, setDbError] = useState<string | null>(null);
 
   // Coordinator Auth State
   const [coordinatorUnlocked, setCoordinatorUnlocked] = useState<boolean>(false);
@@ -823,6 +612,31 @@ export default function SundaySchoolSchedulePage() {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3500);
   };
+
+  // Load live schedule & directory from Postgres
+  const loadFromDatabase = useCallback(async (silent = false) => {
+    if (!silent) setIsSyncing(true);
+    try {
+      const res = await fetch('/api/schedule', { cache: 'no-store' });
+      const data = (await res.json()) as ScheduleApiGetResponse;
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load database.');
+      }
+      setSchedule(data.schedule ?? {});
+      setDirectory(data.directory ?? []);
+      setDbError(null);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to connect to database.';
+      setDbError(message);
+    } finally {
+      setIsLoading(false);
+      setIsSyncing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadFromDatabase(true);
+  }, [loadFromDatabase]);
 
   // Current Month Key & Assignments
   const activeMonthKey = getMonthKey(selectedYear, selectedMonth);
@@ -884,7 +698,7 @@ export default function SundaySchoolSchedulePage() {
     setSelectedDirectoryId('custom');
     setFormFullName('');
     setFormPhone('');
-    setFormGender(group.policyType === 'nursery_female_only' ? 'Female' : 'Female');
+    setFormGender('Female');
     setFormSpouseName('');
     setFormApprovedConfirmed(true);
     setFormError('');
@@ -909,9 +723,9 @@ export default function SundaySchoolSchedulePage() {
     }
   };
 
-  const handleSignupSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSignupSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!signupModal) return;
+    if (!signupModal || isSaving) return;
 
     if (!formApprovedConfirmed) {
       setFormError('Please confirm that you are an approved Children’s Ministry volunteer.');
@@ -933,58 +747,61 @@ export default function SundaySchoolSchedulePage() {
       return;
     }
 
-    const newAssignment: VolunteerAssignment = {
-      id: `vol-${Date.now()}`,
-      fullName: formFullName.trim(),
-      phone: formPhone.trim(),
-      gender: formGender,
-      spouseName: formSpouseName.trim(),
-      signedUpAt: new Date().toISOString().slice(0, 10),
-      swaps: [],
-    };
+    setIsSaving(true);
+    setFormError('');
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'signup',
+          monthKey: activeMonthKey,
+          slotId: signupModal.slot.id,
+          fullName: formFullName.trim(),
+          phone: formPhone.trim(),
+          gender: formGender,
+          spouseName: formSpouseName.trim(),
+        }),
+      });
+      const data = (await res.json()) as ScheduleApiPostResponse;
+      if (!res.ok) {
+        setFormError(data.error || 'Could not save signup.');
+        await loadFromDatabase(true);
+        return;
+      }
 
-    setSchedule((prev) => ({
-      ...prev,
-      [activeMonthKey]: {
-        ...(prev[activeMonthKey] ?? {}),
-        [signupModal.slot.id]: newAssignment,
-      },
-    }));
-
-    // Save to directory if not already present
-    const existsInDir = directory.some(
-      (d) => normalizeName(d.fullName) === normalizeName(newAssignment.fullName)
-    );
-    if (!existsInDir) {
-      setDirectory((prev) => [
-        ...prev,
-        {
-          id: `dir-${Date.now()}`,
-          fullName: newAssignment.fullName,
-          phone: newAssignment.phone,
-          gender: newAssignment.gender,
-          spouseName: newAssignment.spouseName,
-          approved: true,
-        },
-      ]);
+      await loadFromDatabase(true);
+      showToast(
+        `${formFullName.trim()} signed up for ${signupModal.group.name} (${signupModal.slot.title})!`
+      );
+      setSignupModal(null);
+    } catch {
+      setFormError('Network error saving signup. Please check your connection and try again.');
+    } finally {
+      setIsSaving(false);
     }
-
-    showToast(
-      `${newAssignment.fullName} signed up for ${signupModal.group.name} (${signupModal.slot.title})!`
-    );
-    setSignupModal(null);
   };
 
-  const handleRemoveAssignment = (group: RoleGroup, slot: RoleSlot, volunteerName: string) => {
-    setSchedule((prev) => {
-      const currentMonth = { ...(prev[activeMonthKey] ?? {}) };
-      delete currentMonth[slot.id];
-      return {
-        ...prev,
-        [activeMonthKey]: currentMonth,
-      };
-    });
-    showToast(`Removed ${volunteerName} from ${group.name} (${slot.title}).`);
+  const handleRemoveAssignment = async (group: RoleGroup, slot: RoleSlot, volunteerName: string) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'remove_assignment',
+          monthKey: activeMonthKey,
+          slotId: slot.id,
+        }),
+      });
+      if (res.ok) {
+        await loadFromDatabase(true);
+        showToast(`Removed ${volunteerName} from ${group.name} (${slot.title}).`);
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const openSwapModal = (group: RoleGroup, slot: RoleSlot, volunteer: VolunteerAssignment) => {
@@ -995,9 +812,9 @@ export default function SundaySchoolSchedulePage() {
     setSwapError('');
   };
 
-  const handleSwapSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSwapSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!swapModal) return;
+    if (!swapModal || isSaving) return;
 
     if (!swapSunday) {
       setSwapError('Please select which Sunday the volunteer is unavailable.');
@@ -1008,77 +825,97 @@ export default function SundaySchoolSchedulePage() {
       return;
     }
 
-    const newSwap: SwapNote = {
-      id: `swap-${Date.now()}`,
-      sundayDate: swapSunday,
-      substituteName: swapSubstitute.trim(),
-      reason: swapReason.trim() || undefined,
-    };
+    setIsSaving(true);
+    setSwapError('');
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add_swap',
+          monthKey: activeMonthKey,
+          slotId: swapModal.slot.id,
+          sundayDate: swapSunday,
+          substituteName: swapSubstitute.trim(),
+          reason: swapReason.trim(),
+        }),
+      });
+      const data = (await res.json()) as ScheduleApiPostResponse;
+      if (!res.ok) {
+        setSwapError(data.error || 'Could not save step-in note.');
+        return;
+      }
 
-    setSchedule((prev) => {
-      const monthData = { ...(prev[activeMonthKey] ?? {}) };
-      const existing = monthData[swapModal.slot.id];
-      if (!existing) return prev;
-      monthData[swapModal.slot.id] = {
-        ...existing,
-        swaps: [...existing.swaps, newSwap],
-      };
-      return {
-        ...prev,
-        [activeMonthKey]: monthData,
-      };
-    });
-
-    showToast(`Added Sunday step-in note for ${swapModal.volunteer.fullName}.`);
-    setSwapModal(null);
+      await loadFromDatabase(true);
+      showToast(`Added Sunday step-in note for ${swapModal.volunteer.fullName}.`);
+      setSwapModal(null);
+    } catch {
+      setSwapError('Network error saving note. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleDeleteSwap = (slotId: string, swapId: string) => {
-    setSchedule((prev) => {
-      const monthData = { ...(prev[activeMonthKey] ?? {}) };
-      const existing = monthData[slotId];
-      if (!existing) return prev;
-      monthData[slotId] = {
-        ...existing,
-        swaps: existing.swaps.filter((s) => s.id !== swapId),
-      };
-      return {
-        ...prev,
-        [activeMonthKey]: monthData,
-      };
-    });
-    showToast('Removed Sunday step-in note.');
+  const handleDeleteSwap = async (swapId: string) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete_swap',
+          swapId,
+        }),
+      });
+      if (res.ok) {
+        await loadFromDatabase(true);
+        showToast('Removed Sunday step-in note.');
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleAddDirectoryVolunteer = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleAddDirectoryVolunteer = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!dirName.trim() || !dirPhone.trim()) {
       setDirError('Full name and phone number are required.');
       return;
     }
-    const duplicate = directory.some(
-      (d) => normalizeName(d.fullName) === normalizeName(dirName)
-    );
-    if (duplicate) {
-      setDirError('This volunteer is already in the approved directory.');
-      return;
-    }
-    setDirectory((prev) => [
-      ...prev,
-      {
-        id: `dir-${Date.now()}`,
-        fullName: dirName.trim(),
-        phone: dirPhone.trim(),
-        gender: dirGender,
-        spouseName: dirSpouse.trim(),
-        approved: true,
-      },
-    ]);
-    setDirName('');
-    setDirPhone('');
-    setDirSpouse('');
+
+    setIsSaving(true);
     setDirError('');
-    showToast(`${dirName.trim()} added to Approved Volunteers Directory.`);
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add_directory',
+          fullName: dirName.trim(),
+          phone: dirPhone.trim(),
+          gender: dirGender,
+          spouseName: dirSpouse.trim(),
+        }),
+      });
+      const data = (await res.json()) as ScheduleApiPostResponse;
+      if (!res.ok) {
+        setDirError(data.error || 'Could not add volunteer.');
+        return;
+      }
+
+      const addedName = dirName.trim();
+      setDirName('');
+      setDirPhone('');
+      setDirSpouse('');
+      await loadFromDatabase(true);
+      showToast(`${addedName} added to Approved Volunteers Directory.`);
+    } catch {
+      setDirError('Network error adding volunteer.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCopyWhatsappSummary = async () => {
@@ -1120,7 +957,9 @@ export default function SundaySchoolSchedulePage() {
       lines.push(``);
     }
 
-    lines.push(`_Note: All volunteers serve every Sunday of the month. Please coordinate swaps in the group if away on a specific Sunday._`);
+    lines.push(
+      `_Note: All volunteers serve every Sunday of the month. Please coordinate swaps in the group if away on a specific Sunday._`
+    );
 
     const summaryText = lines.join('\n');
     try {
@@ -1141,7 +980,7 @@ export default function SundaySchoolSchedulePage() {
       setPinInput('');
       showToast('Coordinator mode unlocked.');
     } else {
-      setPinError('Incorrect PIN. Use 1234 for the ministry coordinator demo.');
+      setPinError('Incorrect PIN!');
     }
   };
 
@@ -1161,6 +1000,15 @@ export default function SundaySchoolSchedulePage() {
       </span>
     );
   };
+
+  const directoryOptions = useMemo(() => {
+    if (!signupModal) return [];
+    return directory
+      .filter((d) =>
+        signupModal.group.policyType === 'nursery_female_only' ? d.gender === 'Female' : true
+      )
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [directory, signupModal]);
 
   // ============================================================================
   // RENDER
@@ -1204,40 +1052,61 @@ export default function SundaySchoolSchedulePage() {
               </p>
             </div>
 
-            {/* Volunteer View / Coordinator View Switcher */}
-            <div className="inline-flex p-1 rounded-xl bg-stone-100 border border-stone-200 self-start sm:self-auto">
+            <div className="flex items-center gap-2 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={() => setViewMode('volunteer')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-                  viewMode === 'volunteer'
-                    ? 'bg-[#231912] text-[#F9D67A] shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
+                onClick={() => loadFromDatabase(false)}
+                disabled={isSyncing}
+                title="Refresh live roster"
+                className="p-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 transition-colors disabled:opacity-50"
               >
-                <Users className="w-4 h-4" />
-                <span>Volunteer View</span>
+                <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
               </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('coordinator')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-                  viewMode === 'coordinator'
-                    ? 'bg-[#231912] text-[#F9D67A] shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                <UserCog className="w-4 h-4" />
-                <span>Coordinator View</span>
-              </button>
+
+              <div className="inline-flex p-1 rounded-xl bg-stone-100 border border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('volunteer')}
+                  className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                    viewMode === 'volunteer'
+                      ? 'bg-[#231912] text-[#F9D67A] shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Volunteer View</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('coordinator')}
+                  className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                    viewMode === 'coordinator'
+                      ? 'bg-[#231912] text-[#F9D67A] shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  <UserCog className="w-4 h-4" />
+                  <span>Coordinator View</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </header>
 
       <main className="max-w-5xl mx-auto px-4 pt-5 space-y-6">
+        {dbError && (
+          <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs sm:text-sm text-rose-950 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Database Connection Required</p>
+              <p className="mt-0.5">{dbError}</p>
+            </div>
+          </div>
+        )}
+
         {/* ================================================================== */}
-        {/* 2. CHILD SAFEGUARDING POLICY — POINTS TO NOTE (IMMEDIATELY AFTER HEADER) */}
+        {/* 2. CHILD SAFEGUARDING POLICY — POINTS TO NOTE                      */}
         {/* ================================================================== */}
         <section className="bg-amber-50/95 border-2 border-amber-300 rounded-2xl shadow-xs overflow-hidden">
           <button
@@ -1303,10 +1172,9 @@ export default function SundaySchoolSchedulePage() {
         </section>
 
         {/* ================================================================== */}
-        {/* 3. MONTH BY MONTH & WHOLE YEAR SELECTOR CARD (DARK ESPRESSO & GOLD) */}
+        {/* 3. MONTH BY MONTH & WHOLE YEAR SELECTOR CARD (2027+)               */}
         {/* ================================================================== */}
         <section className="bg-[#231912] text-[#FBF7F0] rounded-2xl p-4 sm:p-6 shadow-lg border border-[#3B2C20]">
-          {/* Top Row: Month / Whole year toggle + Year selector */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex items-center gap-2">
               <button
@@ -1333,7 +1201,6 @@ export default function SundaySchoolSchedulePage() {
               </button>
             </div>
 
-            {/* Year Switcher */}
             <div className="inline-flex items-center gap-1.5 bg-[#2F2219] p-1 rounded-xl border border-[#453427]">
               {AVAILABLE_YEARS.map((yr) => (
                 <button
@@ -1352,7 +1219,6 @@ export default function SundaySchoolSchedulePage() {
             </div>
           </div>
 
-          {/* Horizontal 12-Month Strip (Visible in Month View) */}
           {calendarScope === 'month' && (
             <>
               <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
@@ -1387,7 +1253,6 @@ export default function SundaySchoolSchedulePage() {
 
               <div className="border-t border-[#3B2C20] my-4" />
 
-              {/* Bottom Summary Row: Sundays + Month Title + Progress Bar */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div>
                   <div className="text-xs font-bold tracking-widest uppercase text-[#C9B9A3]">
@@ -1398,8 +1263,8 @@ export default function SundaySchoolSchedulePage() {
                       {MONTH_NAMES[selectedMonth]} {selectedYear}
                     </h2>
                     {renderToneBadge(
-                      getMonthStatusLabel(selectedYear, selectedMonth, filledCount).tone,
-                      getMonthStatusLabel(selectedYear, selectedMonth, filledCount).label
+                      getMonthStatusLabel(selectedYear, filledCount).tone,
+                      getMonthStatusLabel(selectedYear, filledCount).label
                     )}
                   </div>
                 </div>
@@ -1422,7 +1287,6 @@ export default function SundaySchoolSchedulePage() {
             </>
           )}
 
-          {/* Whole Year Grid View */}
           {calendarScope === 'year' && (
             <div className="mt-5 pt-4 border-t border-[#3B2C20]">
               <div className="flex items-center justify-between mb-4">
@@ -1442,7 +1306,7 @@ export default function SundaySchoolSchedulePage() {
                   const monthData = schedule[key] ?? {};
                   const count = Object.keys(monthData).length;
                   const pct = Math.round((count / TOTAL_ROLES_COUNT) * 100);
-                  const statusInfo = getMonthStatusLabel(selectedYear, mIndex, count);
+                  const statusInfo = getMonthStatusLabel(selectedYear, count);
                   const sundaysStr = formatSundayDayNumbers(selectedYear, mIndex);
                   const swapsCount = Object.values(monthData).reduce(
                     (acc, v) => acc + v.swaps.length,
@@ -1496,7 +1360,7 @@ export default function SundaySchoolSchedulePage() {
         </section>
 
         {/* ================================================================== */}
-        {/* 4. COORDINATOR LOCK / TOOLBAR (WHEN IN COORDINATOR VIEW)           */}
+        {/* 4. COORDINATOR LOCK / TOOLBAR                                      */}
         {/* ================================================================== */}
         {viewMode === 'coordinator' && !coordinatorUnlocked && (
           <section className="bg-white border border-stone-200 rounded-2xl p-6 max-w-md mx-auto shadow-xs">
@@ -1522,7 +1386,7 @@ export default function SundaySchoolSchedulePage() {
                   inputMode="numeric"
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="Enter PIN (1234)"
+                  placeholder="Enter PIN (XXXX)"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
                 {pinError && <p className="text-xs text-rose-600 font-medium mt-1">{pinError}</p>}
@@ -1597,7 +1461,7 @@ export default function SundaySchoolSchedulePage() {
         )}
 
         {/* ================================================================== */}
-        {/* 5. ROLE ROSTER LIST (SHOWN IN MONTH SCOPE)                         */}
+        {/* 5. ROLE ROSTER LIST                                                */}
         {/* ================================================================== */}
         {calendarScope === 'month' &&
           (viewMode === 'volunteer' || (viewMode === 'coordinator' && coordinatorUnlocked)) && (
@@ -1642,8 +1506,11 @@ export default function SundaySchoolSchedulePage() {
                 </div>
               </div>
 
-              {/* Role Cards */}
-              {filteredGroups.length === 0 ? (
+              {isLoading ? (
+                <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center text-stone-500 text-sm">
+                  Loading live Sunday School schedule...
+                </div>
+              ) : filteredGroups.length === 0 ? (
                 <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center text-stone-500 text-sm">
                   No roles match your current filter or search.
                 </div>
@@ -1651,8 +1518,8 @@ export default function SundaySchoolSchedulePage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {filteredGroups.map((group) => {
                     const compliance = getGroupCompliance(group, activeMonthAssignments);
-                    const groupFilled = group.slots.filter(
-                      (s) => Boolean(activeMonthAssignments[s.id])
+                    const groupFilled = group.slots.filter((s) =>
+                      Boolean(activeMonthAssignments[s.id])
                     ).length;
 
                     return (
@@ -1660,7 +1527,6 @@ export default function SundaySchoolSchedulePage() {
                         key={group.id}
                         className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-4"
                       >
-                        {/* Group Header */}
                         <div>
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -1679,7 +1545,6 @@ export default function SundaySchoolSchedulePage() {
                               </div>
                             </div>
 
-                            {/* Safeguarding Badge */}
                             {compliance.status === 'compliant' &&
                               renderToneBadge('emerald', compliance.label)}
                             {compliance.status === 'action_needed' &&
@@ -1698,7 +1563,6 @@ export default function SundaySchoolSchedulePage() {
                           )}
                         </div>
 
-                        {/* Individual Role Slots */}
                         <div className="space-y-2.5 pt-1">
                           {group.slots.map((slot) => {
                             const assigned = activeMonthAssignments[slot.id];
@@ -1744,25 +1608,26 @@ export default function SundaySchoolSchedulePage() {
                                       )}
                                     </div>
 
-                                    {/* Coordinator Actions on Filled Slot */}
                                     {viewMode === 'coordinator' && (
                                       <div className="flex items-center gap-1.5 shrink-0">
                                         <button
                                           type="button"
+                                          disabled={isSaving}
                                           onClick={() => openSwapModal(group, slot, assigned)}
                                           title="Add Sunday Step-in Note"
-                                          className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold inline-flex items-center gap-1"
+                                          className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-50"
                                         >
                                           <CalendarDays className="w-3.5 h-3.5" />
                                           <span>Step-In</span>
                                         </button>
                                         <button
                                           type="button"
+                                          disabled={isSaving}
                                           onClick={() =>
                                             handleRemoveAssignment(group, slot, assigned.fullName)
                                           }
                                           title="Remove Volunteer"
-                                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700"
+                                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 disabled:opacity-50"
                                         >
                                           <Trash2 className="w-4 h-4" />
                                         </button>
@@ -1770,7 +1635,6 @@ export default function SundaySchoolSchedulePage() {
                                     )}
                                   </div>
 
-                                  {/* Sunday Absence & Step-in Notes */}
                                   {assigned.swaps.length > 0 && (
                                     <div className="space-y-1.5 pt-1 border-t border-stone-200/80">
                                       {assigned.swaps.map((sw) => (
@@ -1790,8 +1654,9 @@ export default function SundaySchoolSchedulePage() {
                                           {viewMode === 'coordinator' && (
                                             <button
                                               type="button"
-                                              onClick={() => handleDeleteSwap(slot.id, sw.id)}
-                                              className="text-amber-800 hover:text-rose-700 shrink-0"
+                                              disabled={isSaving}
+                                              onClick={() => handleDeleteSwap(sw.id)}
+                                              className="text-amber-800 hover:text-rose-700 shrink-0 disabled:opacity-50"
                                             >
                                               <X className="w-3.5 h-3.5" />
                                             </button>
@@ -1804,7 +1669,6 @@ export default function SundaySchoolSchedulePage() {
                               );
                             }
 
-                            // Open Slot
                             return (
                               <div
                                 key={slot.id}
@@ -1863,7 +1727,6 @@ export default function SundaySchoolSchedulePage() {
             </div>
 
             <form onSubmit={handleSignupSubmit} className="p-5 space-y-4 overflow-y-auto">
-              {/* Policy Reminder Banner */}
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
                 <Info className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
                 <div>
@@ -1880,32 +1743,26 @@ export default function SundaySchoolSchedulePage() {
                 </div>
               </div>
 
-              {/* Quick Select from Approved Volunteer Directory */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                  Select Your Name (Approved Directory)
-                </label>
-                <select
-                  value={selectedDirectoryId}
-                  onChange={(e) => handleDirectorySelect(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                >
-                  <option value="custom">— Enter My Details Manually —</option>
-                  {directory
-                    .filter((d) =>
-                      signupModal.group.policyType === 'nursery_female_only'
-                        ? d.gender === 'Female'
-                        : true
-                    )
-                    .sort((a, b) => a.fullName.localeCompare(b.fullName))
-                    .map((vol) => (
+              {directoryOptions.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
+                    Select Saved Volunteer (Optional)
+                  </label>
+                  <select
+                    value={selectedDirectoryId}
+                    onChange={(e) => handleDirectorySelect(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    <option value="custom">— Enter My Details —</option>
+                    {directoryOptions.map((vol) => (
                       <option key={vol.id} value={vol.id}>
                         {vol.fullName} ({vol.gender})
                         {vol.spouseName ? ` • Spouse: ${vol.spouseName}` : ''}
                       </option>
                     ))}
-                </select>
-              </div>
+                  </select>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1917,7 +1774,7 @@ export default function SundaySchoolSchedulePage() {
                     required
                     value={formFullName}
                     onChange={(e) => setFormFullName(e.target.value)}
-                    placeholder="e.g. Grace Wanjiku"
+                    placeholder="Enter full name"
                     className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                 </div>
@@ -1997,10 +1854,11 @@ export default function SundaySchoolSchedulePage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-[#231912] hover:bg-[#3A2A1E] text-[#F9D67A] text-sm font-bold flex items-center gap-2"
+                  disabled={isSaving}
+                  className="px-5 py-2.5 rounded-xl bg-[#231912] hover:bg-[#3A2A1E] text-[#F9D67A] text-sm font-bold flex items-center gap-2 disabled:opacity-60"
                 >
                   <UserCheck className="w-4 h-4" />
-                  <span>Confirm Sign-Up</span>
+                  <span>{isSaving ? 'Saving...' : 'Confirm Sign-Up'}</span>
                 </button>
               </div>
             </form>
@@ -2096,9 +1954,10 @@ export default function SundaySchoolSchedulePage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#231912] text-[#F9D67A] text-sm font-bold"
+                  disabled={isSaving}
+                  className="px-4 py-2 rounded-xl bg-[#231912] text-[#F9D67A] text-sm font-bold disabled:opacity-60"
                 >
-                  Save Step-In Note
+                  {isSaving ? 'Saving...' : 'Save Step-In Note'}
                 </button>
               </div>
             </form>
@@ -2172,41 +2031,49 @@ export default function SundaySchoolSchedulePage() {
                 {dirError && <p className="text-xs font-semibold text-rose-600">{dirError}</p>}
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#231912] text-[#F9D67A] text-xs font-bold"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#231912] text-[#F9D67A] text-xs font-bold disabled:opacity-60"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add to Approved List</span>
+                  <span>{isSaving ? 'Adding...' : 'Add to Approved List'}</span>
                 </button>
               </form>
 
-              <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
-                {directory
-                  .slice()
-                  .sort((a, b) => a.fullName.localeCompare(b.fullName))
-                  .map((person) => (
-                    <div
-                      key={person.id}
-                      className="px-3.5 py-2.5 bg-white flex items-center justify-between gap-2 text-sm"
-                    >
-                      <div>
-                        <div className="font-bold text-stone-900">{person.fullName}</div>
-                        <div className="text-xs text-stone-500">
-                          {person.phone}
-                          {person.spouseName ? ` • Spouse: ${person.spouseName}` : ''}
-                        </div>
-                      </div>
-                      <span
-                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                          person.gender === 'Female'
-                            ? 'bg-purple-100 text-purple-800'
-                            : 'bg-sky-100 text-sky-800'
-                        }`}
+              {directory.length === 0 ? (
+                <div className="border border-dashed border-stone-300 rounded-xl p-6 text-center text-xs text-stone-500">
+                  No volunteers in the directory yet. Names will appear here automatically as
+                  volunteers sign up or when you add them above.
+                </div>
+              ) : (
+                <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
+                  {directory
+                    .slice()
+                    .sort((a, b) => a.fullName.localeCompare(b.fullName))
+                    .map((person) => (
+                      <div
+                        key={person.id}
+                        className="px-3.5 py-2.5 bg-white flex items-center justify-between gap-2 text-sm"
                       >
-                        {person.gender}
-                      </span>
-                    </div>
-                  ))}
-              </div>
+                        <div>
+                          <div className="font-bold text-stone-900">{person.fullName}</div>
+                          <div className="text-xs text-stone-500">
+                            {person.phone}
+                            {person.spouseName ? ` • Spouse: ${person.spouseName}` : ''}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                            person.gender === 'Female'
+                              ? 'bg-purple-100 text-purple-800'
+                              : 'bg-sky-100 text-sky-800'
+                          }`}
+                        >
+                          {person.gender}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
