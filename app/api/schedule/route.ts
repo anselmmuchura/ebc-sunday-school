@@ -29,8 +29,21 @@ interface VolunteerAssignment {
   swaps: SwapNote[];
 }
 
+const PHONE_REGEX = /^07\d{8}$/;
+
+function normalizePhone(phone: string): string {
+  return phone.replace(/\D/g, '');
+}
+
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 function getSql() {
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl =
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.DATABASE_URL_UNPOOLED;
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is missing. Connect Neon Postgres in Vercel Storage.');
   }
@@ -74,10 +87,6 @@ async function ensureTables(sql: SqlClient) {
       reason TEXT
     )
   `;
-}
-
-function normalizeName(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 export async function GET() {
@@ -162,12 +171,20 @@ export async function POST(request: Request) {
       const monthKey = typeof body.monthKey === 'string' ? body.monthKey.trim() : '';
       const slotId = typeof body.slotId === 'string' ? body.slotId.trim() : '';
       const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
-      const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const phone = normalizePhone(rawPhone);
       const gender: Gender = body.gender === 'Male' ? 'Male' : 'Female';
       const spouseName = typeof body.spouseName === 'string' ? body.spouseName.trim() : '';
 
       if (!monthKey || !slotId || !fullName || !phone) {
         return NextResponse.json({ error: 'Missing required volunteer fields.' }, { status: 400 });
+      }
+
+      if (!PHONE_REGEX.test(phone)) {
+        return NextResponse.json(
+          { error: 'Phone number must be in the format 07xxxxxxxx.' },
+          { status: 400 }
+        );
       }
 
       const existingMonthRows = await sql`
@@ -220,6 +237,41 @@ export async function POST(request: Request) {
     if (action === 'remove_assignment') {
       const monthKey = typeof body.monthKey === 'string' ? body.monthKey.trim() : '';
       const slotId = typeof body.slotId === 'string' ? body.slotId.trim() : '';
+      const coordinatorOverride = body.coordinatorOverride === true;
+
+      if (!monthKey || !slotId) {
+        return NextResponse.json({ error: 'Month and role slot are required.' }, { status: 400 });
+      }
+
+      const existingRows = await sql`
+        SELECT phone FROM assignments
+        WHERE month_key = ${monthKey} AND slot_id = ${slotId}
+        LIMIT 1
+      `;
+
+      if (existingRows.length === 0) {
+        return NextResponse.json({ error: 'This role is already open.' }, { status: 404 });
+      }
+
+      if (!coordinatorOverride) {
+        const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+        const phone = normalizePhone(rawPhone);
+
+        if (!PHONE_REGEX.test(phone)) {
+          return NextResponse.json(
+            { error: 'Enter a valid phone number in the format 07xxxxxxxx.' },
+            { status: 400 }
+          );
+        }
+
+        if (normalizePhone(String(existingRows[0].phone)) !== phone) {
+          return NextResponse.json(
+            { error: 'Phone number does not match this volunteer signup.' },
+            { status: 403 }
+          );
+        }
+      }
+
       await sql`
         DELETE FROM assignments WHERE month_key = ${monthKey} AND slot_id = ${slotId}
       `;
@@ -268,12 +320,20 @@ export async function POST(request: Request) {
 
     if (action === 'add_directory') {
       const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
-      const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const phone = normalizePhone(rawPhone);
       const gender: Gender = body.gender === 'Male' ? 'Male' : 'Female';
       const spouseName = typeof body.spouseName === 'string' ? body.spouseName.trim() : '';
 
       if (!fullName || !phone) {
         return NextResponse.json({ error: 'Full name and phone are required.' }, { status: 400 });
+      }
+
+      if (!PHONE_REGEX.test(phone)) {
+        return NextResponse.json(
+          { error: 'Phone number must be in the format 07xxxxxxxx.' },
+          { status: 400 }
+        );
       }
 
       const existing = await sql`SELECT full_name FROM directory_volunteers`;

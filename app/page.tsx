@@ -91,6 +91,12 @@ export interface SignupModalState {
   slot: RoleSlot;
 }
 
+export interface DeregisterModalState {
+  group: RoleGroup;
+  slot: RoleSlot;
+  volunteer: VolunteerAssignment;
+}
+
 export interface SwapModalState {
   group: RoleGroup;
   slot: RoleSlot;
@@ -165,6 +171,7 @@ const SHORT_MONTHS: readonly string[] = [
 
 const AVAILABLE_YEARS: readonly number[] = [2027, 2028];
 const COORDINATOR_PIN = '2001';
+const PHONE_FORMAT_REGEX = /^07\d{8}$/;
 
 const ROLE_GROUPS: RoleGroup[] = [
   {
@@ -359,6 +366,10 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+function normalizePhone(phone: string): string {
+  return phone.replace(/\D/g, '');
+}
+
 function getGroupCompliance(
   group: RoleGroup,
   monthAssignments: MonthAssignments
@@ -464,14 +475,17 @@ function validateSignup({
   monthAssignments,
 }: ValidationParams): ValidationResult {
   const cleanName = fullName.trim();
-  const cleanPhone = phone.trim();
+  const cleanPhone = normalizePhone(phone);
   const cleanSpouse = spouseName.trim();
 
   if (!cleanName) {
     return { valid: false, error: 'Please enter the volunteer’s full name.' };
   }
-  if (!cleanPhone) {
-    return { valid: false, error: 'Please enter a valid WhatsApp phone number.' };
+  if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
+    return {
+      valid: false,
+      error: 'Please enter a valid phone number in the format 07xxxxxxxx.',
+    };
   }
 
   const normName = normalizeName(cleanName);
@@ -580,12 +594,18 @@ export default function SundaySchoolSchedulePage() {
   // Signup Modal State
   const [signupModal, setSignupModal] = useState<SignupModalState | null>(null);
   const [selectedDirectoryId, setSelectedDirectoryId] = useState<string>('custom');
+  const [directorySearch, setDirectorySearch] = useState<string>('');
   const [formFullName, setFormFullName] = useState<string>('');
   const [formPhone, setFormPhone] = useState<string>('');
   const [formGender, setFormGender] = useState<Gender>('Female');
   const [formSpouseName, setFormSpouseName] = useState<string>('');
   const [formApprovedConfirmed, setFormApprovedConfirmed] = useState<boolean>(true);
   const [formError, setFormError] = useState<string>('');
+
+  // Deregister Modal State (Volunteer & Coordinator)
+  const [deregisterModal, setDeregisterModal] = useState<DeregisterModalState | null>(null);
+  const [deregisterPhone, setDeregisterPhone] = useState<string>('');
+  const [deregisterError, setDeregisterError] = useState<string>('');
 
   // Swap / Step-in Modal State (Coordinator)
   const [swapModal, setSwapModal] = useState<SwapModalState | null>(null);
@@ -696,6 +716,7 @@ export default function SundaySchoolSchedulePage() {
   const openSignupModal = (group: RoleGroup, slot: RoleSlot) => {
     setSignupModal({ group, slot });
     setSelectedDirectoryId('custom');
+    setDirectorySearch('');
     setFormFullName('');
     setFormPhone('');
     setFormGender('Female');
@@ -704,23 +725,24 @@ export default function SundaySchoolSchedulePage() {
     setFormError('');
   };
 
-  const handleDirectorySelect = (dirId: string) => {
-    setSelectedDirectoryId(dirId);
+  const handleSelectDirectoryVolunteer = (volunteer: DirectoryVolunteer) => {
+    setSelectedDirectoryId(volunteer.id);
+    setDirectorySearch(volunteer.fullName);
     setFormError('');
-    if (dirId === 'custom') {
-      setFormFullName('');
-      setFormPhone('');
-      setFormSpouseName('');
-      return;
-    }
-    const found = directory.find((d) => d.id === dirId);
-    if (found) {
-      setFormFullName(found.fullName);
-      setFormPhone(found.phone);
-      setFormGender(found.gender);
-      setFormSpouseName(found.spouseName);
-      setFormApprovedConfirmed(true);
-    }
+    setFormFullName(volunteer.fullName);
+    setFormPhone(volunteer.phone);
+    setFormGender(volunteer.gender);
+    setFormSpouseName(volunteer.spouseName);
+    setFormApprovedConfirmed(true);
+  };
+
+  const handleClearDirectorySelection = () => {
+    setSelectedDirectoryId('custom');
+    setDirectorySearch('');
+    setFormError('');
+    setFormFullName('');
+    setFormPhone('');
+    setFormSpouseName('');
   };
 
   const handleSignupSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -732,9 +754,11 @@ export default function SundaySchoolSchedulePage() {
       return;
     }
 
+    const cleanPhone = normalizePhone(formPhone);
+
     const validation = validateSignup({
       fullName: formFullName,
-      phone: formPhone,
+      phone: cleanPhone,
       gender: formGender,
       spouseName: formSpouseName,
       group: signupModal.group,
@@ -758,7 +782,7 @@ export default function SundaySchoolSchedulePage() {
           monthKey: activeMonthKey,
           slotId: signupModal.slot.id,
           fullName: formFullName.trim(),
-          phone: formPhone.trim(),
+          phone: cleanPhone,
           gender: formGender,
           spouseName: formSpouseName.trim(),
         }),
@@ -782,7 +806,70 @@ export default function SundaySchoolSchedulePage() {
     }
   };
 
-  const handleRemoveAssignment = async (group: RoleGroup, slot: RoleSlot, volunteerName: string) => {
+  const openDeregisterModal = (
+    group: RoleGroup,
+    slot: RoleSlot,
+    volunteer: VolunteerAssignment
+  ) => {
+    setDeregisterModal({ group, slot, volunteer });
+    setDeregisterPhone('');
+    setDeregisterError('');
+  };
+
+  const handleDeregisterSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!deregisterModal || isSaving) return;
+
+    const cleanPhone = normalizePhone(deregisterPhone);
+    if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
+      setDeregisterError('Please enter your phone number in the format 07xxxxxxxx.');
+      return;
+    }
+
+    if (normalizePhone(deregisterModal.volunteer.phone) !== cleanPhone) {
+      setDeregisterError(
+        'Phone number does not match the number registered for this volunteer.'
+      );
+      return;
+    }
+
+    setIsSaving(true);
+    setDeregisterError('');
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'remove_assignment',
+          monthKey: activeMonthKey,
+          slotId: deregisterModal.slot.id,
+          phone: cleanPhone,
+        }),
+      });
+      const data = (await res.json()) as ScheduleApiPostResponse;
+      if (!res.ok) {
+        setDeregisterError(data.error || 'Could not deregister volunteer.');
+        return;
+      }
+
+      const removedName = deregisterModal.volunteer.fullName;
+      const groupName = deregisterModal.group.name;
+      const slotTitle = deregisterModal.slot.title;
+      setDeregisterModal(null);
+      await loadFromDatabase(true);
+      showToast(`${removedName} deregistered from ${groupName} (${slotTitle}). Role is now open.`);
+    } catch {
+      setDeregisterError('Network error while deregistering. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRemoveAssignment = async (
+    group: RoleGroup,
+    slot: RoleSlot,
+    volunteerName: string
+  ) => {
     if (isSaving) return;
     setIsSaving(true);
     try {
@@ -793,6 +880,7 @@ export default function SundaySchoolSchedulePage() {
           action: 'remove_assignment',
           monthKey: activeMonthKey,
           slotId: slot.id,
+          coordinatorOverride: true,
         }),
       });
       if (res.ok) {
@@ -880,8 +968,13 @@ export default function SundaySchoolSchedulePage() {
   const handleAddDirectoryVolunteer = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isSaving) return;
-    if (!dirName.trim() || !dirPhone.trim()) {
+    const cleanPhone = normalizePhone(dirPhone);
+    if (!dirName.trim() || !cleanPhone) {
       setDirError('Full name and phone number are required.');
+      return;
+    }
+    if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
+      setDirError('Phone number must be in the format 07xxxxxxxx.');
       return;
     }
 
@@ -894,7 +987,7 @@ export default function SundaySchoolSchedulePage() {
         body: JSON.stringify({
           action: 'add_directory',
           fullName: dirName.trim(),
-          phone: dirPhone.trim(),
+          phone: cleanPhone,
           gender: dirGender,
           spouseName: dirSpouse.trim(),
         }),
@@ -1010,82 +1103,104 @@ export default function SundaySchoolSchedulePage() {
       .sort((a, b) => a.fullName.localeCompare(b.fullName));
   }, [directory, signupModal]);
 
+  const filteredDirectoryResults = useMemo(() => {
+    const q = directorySearch.trim().toLowerCase();
+    if (!q) return directoryOptions;
+    return directoryOptions.filter(
+      (d) =>
+        d.fullName.toLowerCase().includes(q) ||
+        d.phone.toLowerCase().includes(q) ||
+        d.spouseName.toLowerCase().includes(q)
+    );
+  }, [directoryOptions, directorySearch]);
+
   // ============================================================================
   // RENDER
   // ============================================================================
 
   return (
     <div className="min-h-screen bg-[#F7F4EF] text-stone-900 pb-16">
-      {/* Toast Banner */}
+      {/* Top Toast Banner */}
       {toastMessage && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] bg-[#231912] text-[#F9D67A] border border-[#4A3828] px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-sm font-medium">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span>{toastMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="text-stone-400 hover:text-white"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm bg-stone-900 text-white px-4 py-3 rounded-xl shadow-xl border border-stone-700 flex items-center gap-2.5 text-sm font-medium">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* 1. CHURCH HEADER & VIEW SWITCHER                                     */}
-      {/* ==================================================================== */}
-      <header className="bg-white border-b border-stone-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-5xl mx-auto px-4 py-4 sm:py-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {/* Database Connection Warning Banner */}
+      {dbError && (
+        <div className="bg-rose-900 text-rose-50 px-4 py-3 text-sm border-b border-rose-700">
+          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5 sm:mt-0" />
+              <div>
+                <strong className="font-semibold">Database Connection Required:</strong> {dbError}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadFromDatabase(false)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-800 hover:bg-rose-700 text-xs font-semibold text-white self-start sm:self-auto"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              Retry Connection
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Sticky Ministry Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 shadow-xs">
+        <div className="max-w-6xl mx-auto px-4 py-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            {/* Brand Title */}
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800">
-                <Calendar className="w-4 h-4" />
-                <span>Volunteer Roster & Monthly Sign-Up</span>
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>Emmanuel Baptist Church · Children’s Ministry</span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-extrabold text-stone-900 tracking-tight mt-0.5">
-                Emmanuel Baptist Church
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 mt-0.5">
+                Sunday School Volunteer Schedule
               </h1>
-              <p className="text-sm font-medium text-stone-600">
-                Children's Ministry Sunday School
-              </p>
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-auto">
+            {/* Right Controls: Live Sync + View Switcher + Scope Switcher */}
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => loadFromDatabase(false)}
-                disabled={isSyncing}
-                title="Refresh live roster"
-                className="p-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 transition-colors disabled:opacity-50"
+                title="Refresh live schedule from Neon Postgres"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 transition"
               >
-                <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span>{isSyncing ? 'Syncing...' : 'Live DB'}</span>
               </button>
 
-              <div className="inline-flex p-1 rounded-xl bg-stone-100 border border-stone-200">
+              {/* View Mode Switcher */}
+              <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
                 <button
                   type="button"
                   onClick={() => setViewMode('volunteer')}
-                  className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                     viewMode === 'volunteer'
-                      ? 'bg-[#231912] text-[#F9D67A] shadow-xs'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-stone-900 text-white shadow-2xs'
+                      : 'text-stone-700 hover:text-stone-900'
                   }`}
                 >
-                  <Users className="w-4 h-4" />
+                  <Users className="w-3.5 h-3.5" />
                   <span>Volunteer View</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('coordinator')}
-                  className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                     viewMode === 'coordinator'
-                      ? 'bg-[#231912] text-[#F9D67A] shadow-xs'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-amber-800 text-white shadow-2xs'
+                      : 'text-stone-700 hover:text-stone-900'
                   }`}
                 >
-                  <UserCog className="w-4 h-4" />
+                  <UserCog className="w-3.5 h-3.5" />
                   <span>Coordinator View</span>
                 </button>
               </div>
@@ -1094,16 +1209,95 @@ export default function SundaySchoolSchedulePage() {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 pt-5 space-y-6">
-        {dbError && (
-          <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs sm:text-sm text-rose-950 flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold">Database Connection Required</p>
-              <p className="mt-0.5">{dbError}</p>
+      <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+        {/* Month / Year Navigator & Progress Card */}
+        <section className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Scope Toggle (Month vs Year Overview) */}
+              <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setCalendarScope('month')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    calendarScope === 'month'
+                      ? 'bg-white text-stone-900 shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  Month Roster
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalendarScope('year')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    calendarScope === 'year'
+                      ? 'bg-white text-stone-900 shadow-2xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  Year Overview ({selectedYear})
+                </button>
+              </div>
+
+              {/* Year Selector */}
+              <select
+                aria-label="Select Year"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm font-semibold text-stone-800"
+              >
+                {AVAILABLE_YEARS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+
+              {/* Month Selector */}
+              {calendarScope === 'month' && (
+                <select
+                  aria-label="Select Month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  className="px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm font-semibold text-stone-800"
+                >
+                  {MONTH_NAMES.map((mName, idx) => (
+                    <option key={mName} value={idx}>
+                      {mName} {selectedYear}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {renderToneBadge(
+                getMonthStatusLabel(selectedYear, filledCount).tone,
+                getMonthStatusLabel(selectedYear, filledCount).label
+              )}
+            </div>
+
+            {/* Sundays & Role Coverage Summary */}
+            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 text-amber-950 border border-amber-200 font-medium">
+                <Calendar className="w-4 h-4 text-amber-800" />
+                <span>
+                  Sundays ({MONTH_NAMES[selectedMonth]}): <strong>{sundayNumbersText}</strong>
+                </span>
+              </div>
+              <div className="font-bold text-stone-800">
+                {filledCount} / {TOTAL_ROLES_COUNT} Roles Filled ({progressPercent}%)
+              </div>
             </div>
           </div>
-        )}
+
+          {/* Progress Bar */}
+          <div className="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden border border-stone-200">
+            <div
+              className="h-full bg-emerald-600 transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        </section>
 
         {/* ================================================================== */}
         {/* 2. CHILD SAFEGUARDING POLICY — POINTS TO NOTE                      */}
@@ -1117,7 +1311,7 @@ export default function SundaySchoolSchedulePage() {
             <div className="flex items-center gap-2.5">
               <ShieldAlert className="w-5 h-5 text-amber-900 shrink-0" />
               <span className="font-bold text-sm sm:text-base text-amber-950">
-                Child Safeguarding Policy — POINTS TO NOTE
+                Child Safeguarding Policy
               </span>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 bg-amber-200/70 px-2.5 py-1 rounded-full">
@@ -1152,7 +1346,7 @@ export default function SundaySchoolSchedulePage() {
               <p>
                 <strong>3. Exceptions include;</strong>
               </p>
-              <ul className="pl-4 space-y-1 list-disc">
+              <ul className="pl-4 space-y-1">
                 <li>
                   when the presence is required for purposes of sign-in or sign-off for the
                   child to the adult responsible for the nursery care.
@@ -1164,701 +1358,596 @@ export default function SundaySchoolSchedulePage() {
                 <li>a bonafide emergency</li>
               </ul>
               <div className="pt-2 mt-2 border-t border-amber-200/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-amber-900">
-                <span>• Commitment: at least two Sundays in your chosen month</span>
+                <span>• Commitment: Atleast 2 Sundays in your chosen month</span>
                 <span>• Limit: 1 role per volunteer per month</span>
               </div>
             </div>
           )}
         </section>
 
-        {/* ================================================================== */}
-        {/* 3. MONTH BY MONTH & WHOLE YEAR SELECTOR CARD (2027+)               */}
-        {/* ================================================================== */}
-        <section className="bg-[#231912] text-[#FBF7F0] rounded-2xl p-4 sm:p-6 shadow-lg border border-[#3B2C20]">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCalendarScope('month')}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
-                  calendarScope === 'month'
-                    ? 'bg-[#F9D67A] text-[#231912] shadow-sm'
-                    : 'bg-[#2F2219] text-[#E6DDD0] border border-[#453427] hover:bg-[#3A2B20]'
-                }`}
-              >
-                Month
-              </button>
-              <button
-                type="button"
-                onClick={() => setCalendarScope('year')}
-                className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
-                  calendarScope === 'year'
-                    ? 'bg-[#F9D67A] text-[#231912] shadow-sm'
-                    : 'bg-[#2F2219] text-[#E6DDD0] border border-[#453427] hover:bg-[#3A2B20]'
-                }`}
-              >
-                Whole year
-              </button>
+        
+
+        {/* YEAR OVERVIEW MODE */}
+        {calendarScope === 'year' ? (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-stone-900">
+                {selectedYear} Annual Ministry Overview
+              </h2>
+              <span className="text-xs text-stone-600">
+                Click any month to open its {TOTAL_ROLES_COUNT}-role roster
+              </span>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 bg-[#2F2219] p-1 rounded-xl border border-[#453427]">
-              {AVAILABLE_YEARS.map((yr) => (
-                <button
-                  key={yr}
-                  type="button"
-                  onClick={() => setSelectedYear(yr)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    selectedYear === yr
-                      ? 'bg-[#F9D67A] text-[#231912]'
-                      : 'text-[#C8B9A6] hover:text-white'
-                  }`}
-                >
-                  {yr}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {calendarScope === 'month' && (
-            <>
-              <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
-                {SHORT_MONTHS.map((shortName, mIndex) => {
-                  const key = getMonthKey(selectedYear, mIndex);
-                  const count = Object.keys(schedule[key] ?? {}).length;
-                  const isSelected = selectedMonth === mIndex;
-
-                  return (
-                    <button
-                      key={shortName}
-                      type="button"
-                      onClick={() => setSelectedMonth(mIndex)}
-                      className={`min-w-[66px] sm:min-w-[72px] py-2.5 px-2 rounded-xl border text-center transition-all shrink-0 ${
-                        isSelected
-                          ? 'bg-[#F9D67A] text-[#231912] border-[#F9D67A] shadow-md'
-                          : 'bg-[#2B1F17] text-[#E8DFD1] border-[#423225] hover:border-[#6A523E]'
-                      }`}
-                    >
-                      <div className="text-sm font-extrabold leading-tight">{shortName}</div>
-                      <div
-                        className={`text-xs font-semibold mt-1 ${
-                          isSelected ? 'text-[#4A3820]' : 'text-[#A89882]'
-                        }`}
-                      >
-                        {count === 0 ? '-' : `${count}/${TOTAL_ROLES_COUNT}`}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="border-t border-[#3B2C20] my-4" />
-
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                  <div className="text-xs font-bold tracking-widest uppercase text-[#C9B9A3]">
-                    SUNDAYS: {sundayNumbersText}
-                  </div>
-                  <div className="flex items-center gap-3 mt-1">
-                    <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                      {MONTH_NAMES[selectedMonth]} {selectedYear}
-                    </h2>
-                    {renderToneBadge(
-                      getMonthStatusLabel(selectedYear, filledCount).tone,
-                      getMonthStatusLabel(selectedYear, filledCount).label
-                    )}
-                  </div>
-                </div>
-
-                <div className="w-full sm:w-64">
-                  <div className="flex items-center justify-between text-xs sm:text-sm font-semibold text-[#E8DFD1] mb-1.5">
-                    <span>
-                      {filledCount} of {TOTAL_ROLES_COUNT} roles filled
-                    </span>
-                    <span className="text-[#F9D67A]">{progressPercent}%</span>
-                  </div>
-                  <div className="w-full h-2.5 bg-[#3D2E22] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#F9D67A] rounded-full transition-all duration-300"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {calendarScope === 'year' && (
-            <div className="mt-5 pt-4 border-t border-[#3B2C20]">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-white">
-                    {selectedYear} Annual Sunday School Overview
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#C9B9A3]">
-                    Tap any month to view roster details, sign up, or manage Sunday step-ins.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {MONTH_NAMES.map((mName, mIndex) => {
-                  const key = getMonthKey(selectedYear, mIndex);
-                  const monthData = schedule[key] ?? {};
-                  const count = Object.keys(monthData).length;
-                  const pct = Math.round((count / TOTAL_ROLES_COUNT) * 100);
-                  const statusInfo = getMonthStatusLabel(selectedYear, count);
-                  const sundaysStr = formatSundayDayNumbers(selectedYear, mIndex);
-                  const swapsCount = Object.values(monthData).reduce(
-                    (acc, v) => acc + v.swaps.length,
-                    0
-                  );
-
-                  return (
-                    <button
-                      key={mName}
-                      type="button"
-                      onClick={() => handleOpenMonthFromYear(mIndex)}
-                      className="text-left bg-[#2B1F17] hover:bg-[#35261C] border border-[#453427] hover:border-[#F9D67A] rounded-xl p-4 transition-all group"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-base font-extrabold text-white group-hover:text-[#F9D67A]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {MONTH_NAMES.map((mName, idx) => {
+                const key = getMonthKey(selectedYear, idx);
+                const mAssigns = schedule[key] ?? {};
+                const count = Object.keys(mAssigns).length;
+                const status = getMonthStatusLabel(selectedYear, count);
+                const pct = Math.round((count / TOTAL_ROLES_COUNT) * 100);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => handleOpenMonthFromYear(idx)}
+                    className="text-left bg-white hover:bg-stone-50 rounded-2xl border border-stone-200 p-4 shadow-2xs transition flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-bold text-stone-900">
                           {mName} {selectedYear}
+                        </h3>
+                        <p className="text-xs text-stone-500 mt-0.5">
+                          Sundays: {formatSundayDayNumbers(selectedYear, idx)}
+                        </p>
+                      </div>
+                      {renderToneBadge(status.tone, status.label)}
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-xs font-semibold text-stone-700 mb-1">
+                        <span>
+                          {count} / {TOTAL_ROLES_COUNT} roles
                         </span>
-                        {renderToneBadge(statusInfo.tone, statusInfo.label)}
+                        <span>{pct}%</span>
                       </div>
-
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#B6A58E] mt-1.5">
-                        SUNDAYS: {sundaysStr}
+                      <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-600"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
-
-                      <div className="mt-3">
-                        <div className="flex items-center justify-between text-xs font-semibold text-[#E8DFD1] mb-1">
-                          <span>
-                            {count} of {TOTAL_ROLES_COUNT} roles filled
-                          </span>
-                          <span className="text-[#F9D67A]">{pct}%</span>
-                        </div>
-                        <div className="w-full h-2 bg-[#3F3024] rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-[#F9D67A] rounded-full transition-all"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {swapsCount > 0 && (
-                        <div className="mt-2.5 text-[11px] font-medium text-amber-300">
-                          {swapsCount} Sunday step-in note{swapsCount > 1 ? 's' : ''} recorded
-                        </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          <>
+            {/* COORDINATOR PANEL (When Coordinator View is Active) */}
+            {viewMode === 'coordinator' && (
+              <section className="bg-white rounded-2xl border border-amber-300 p-4 sm:p-5 shadow-2xs space-y-4">
+                {!coordinatorUnlocked ? (
+                  <form
+                    onSubmit={handleCoordinatorUnlock}
+                    className="flex flex-col sm:flex-row sm:items-end gap-3"
+                  >
+                    <div className="flex-1">
+                      <label className="flex items-center gap-1.5 text-sm font-bold text-stone-900 mb-1">
+                        <Lock className="w-4 h-4 text-amber-800" />
+                        <span>Coordinator PIN Required</span>
+                      </label>
+                      <input
+                        type="password"
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value)}
+                        placeholder="Enter coordinator PIN"
+                        className="w-full sm:w-60 px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                      />
+                      {pinError && (
+                        <p className="text-xs font-semibold text-rose-700 mt-1">{pinError}</p>
                       )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* ================================================================== */}
-        {/* 4. COORDINATOR LOCK / TOOLBAR                                      */}
-        {/* ================================================================== */}
-        {viewMode === 'coordinator' && !coordinatorUnlocked && (
-          <section className="bg-white border border-stone-200 rounded-2xl p-6 max-w-md mx-auto shadow-xs">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-stone-900">Coordinator Access</h3>
-                <p className="text-xs text-stone-500">
-                  Enter coordinator PIN to manage rosters, step-in notes, and approved volunteers.
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleCoordinatorUnlock} className="space-y-3 mt-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                  Coordinator PIN
-                </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="Enter PIN (XXXX)"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-                {pinError && <p className="text-xs text-rose-600 font-medium mt-1">{pinError}</p>}
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 px-4 rounded-xl bg-[#231912] text-[#F9D67A] font-bold text-sm hover:bg-[#36271C] transition-colors"
-              >
-                Unlock Coordinator View
-              </button>
-            </form>
-          </section>
-        )}
-
-        {viewMode === 'coordinator' && coordinatorUnlocked && (
-          <section className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
-                  <Unlock className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-stone-900 text-sm sm:text-base">
-                    Ministry Coordinator Tools — {MONTH_NAMES[selectedMonth]} {selectedYear}
-                  </h3>
-                  <p className="text-xs text-stone-500">
-                    Record Sunday substitutions, manage approved volunteers, or share roster on
-                    WhatsApp.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyWhatsappSummary}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold transition-colors"
-                >
-                  {copiedWhatsapp ? (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>Copied for WhatsApp!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" />
-                      <span>Copy WhatsApp Roster</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setDirectoryModalOpen(true)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-xs sm:text-sm font-bold transition-colors"
-                >
-                  <Users className="w-4 h-4" />
-                  <span>Approved Directory ({directory.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCoordinatorUnlocked(false)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-stone-500 hover:text-stone-800"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Lock</span>
-                </button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* ================================================================== */}
-        {/* 5. ROLE ROSTER LIST                                                */}
-        {/* ================================================================== */}
-        {calendarScope === 'month' &&
-          (viewMode === 'volunteer' || (viewMode === 'coordinator' && coordinatorUnlocked)) && (
-            <section className="space-y-4">
-              {/* Filter & Search Bar */}
-              <div className="bg-white border border-stone-200 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-                  <Filter className="w-4 h-4 text-stone-400 shrink-0 mr-1" />
-                  {(
-                    [
-                      { id: 'all', label: 'All Roles (25)' },
-                      { id: 'open', label: `Open (${TOTAL_ROLES_COUNT - filledCount})` },
-                      { id: '9am', label: '9:00 AM' },
-                      { id: '10am', label: '10:00 AM' },
-                      { id: 'support', label: 'Desk, Praise & Hall' },
-                    ] as const
-                  ).map((tab) => (
+                    </div>
                     <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setShiftFilter(tab.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-                        shiftFilter === tab.id
-                          ? 'bg-[#231912] text-[#F9D67A]'
-                          : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                      }`}
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-sm font-semibold"
                     >
-                      {tab.label}
+                      <Unlock className="w-4 h-4" />
+                      <span>Unlock Coordinator Tools</span>
                     </button>
-                  ))}
-                </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-emerald-900">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>
+                        Coordinator Mode Active — {MONTH_NAMES[selectedMonth]} {selectedYear}
+                      </span>
+                    </div>
 
-                <div className="relative w-full md:w-64">
-                  <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search class or volunteer..."
-                    className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDirError('');
+                          setDirectoryModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Approved Directory ({directory.length})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyWhatsappSummary}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                      >
+                        {copiedWhatsapp ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Copied Summary</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy WhatsApp Summary</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setCoordinatorUnlocked(false)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Lock</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Search & Shift Filter Bar */}
+            <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'All Roles (25)' },
+                    { id: 'open', label: 'Open Spots' },
+                    { id: '9am', label: '9:00 AM Shift' },
+                    { id: '10am', label: '10:00 AM Shift' },
+                    { id: 'support', label: 'Support & Desk' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setShiftFilter(tab.id)}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                      shiftFilter === tab.id
+                        ? 'bg-stone-900 text-white border-stone-900'
+                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                    }`}
+                  >
+                    <Filter className="w-3 h-3" />
+                    <span>{tab.label}</span>
+                  </button>
+                ))}
               </div>
 
-              {isLoading ? (
-                <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center text-stone-500 text-sm">
-                  Loading live Sunday School schedule...
-                </div>
-              ) : filteredGroups.length === 0 ? (
-                <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center text-stone-500 text-sm">
-                  No roles match your current filter or search.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredGroups.map((group) => {
-                    const compliance = getGroupCompliance(group, activeMonthAssignments);
-                    const groupFilled = group.slots.filter((s) =>
-                      Boolean(activeMonthAssignments[s.id])
-                    ).length;
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search class or volunteer..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm"
+                />
+              </div>
+            </section>
 
-                    return (
-                      <div
-                        key={group.id}
-                        className="bg-white border border-stone-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-4"
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <h3 className="text-base sm:text-lg font-extrabold text-stone-900">
-                                {group.name}
-                              </h3>
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 mt-0.5">
-                                <span className="inline-flex items-center gap-1 font-medium">
-                                  <Clock className="w-3.5 h-3.5 text-amber-700" />
-                                  {group.time}
-                                </span>
-                                <span>•</span>
-                                <span className="font-semibold text-stone-700">
-                                  {groupFilled}/{group.slots.length} filled
-                                </span>
-                              </div>
-                            </div>
+            {/* Role Groups Grid */}
+            {isLoading ? (
+              <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-sm text-stone-500">
+                Loading {MONTH_NAMES[selectedMonth]} {selectedYear} schedule from Neon Postgres...
+              </div>
+            ) : filteredGroups.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-sm text-stone-500">
+                No role groups match your current filter or search.
+              </div>
+            ) : (
+              <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredGroups.map((group) => {
+                  const compliance = getGroupCompliance(group, activeMonthAssignments);
+                  const badgeTone: BadgeTone =
+                    compliance.status === 'compliant'
+                      ? 'emerald'
+                      : compliance.status === 'action_needed'
+                        ? 'amber'
+                        : 'slate';
 
-                            {compliance.status === 'compliant' &&
-                              renderToneBadge('emerald', compliance.label)}
-                            {compliance.status === 'action_needed' &&
-                              renderToneBadge('amber', compliance.label)}
-                            {compliance.status === 'empty' &&
-                              renderToneBadge('slate', compliance.label)}
+                  return (
+                    <div
+                      key={group.id}
+                      className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs flex flex-col justify-between gap-4"
+                    >
+                      <div>
+                        {/* Group Header */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h2 className="text-base font-bold text-stone-900">{group.name}</h2>
+                            <p className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 mt-0.5">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>{group.time}</span>
+                            </p>
                           </div>
-
-                          <p className="text-xs text-stone-600 mt-2">{group.description}</p>
-
-                          {compliance.status === 'action_needed' && (
-                            <div className="mt-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                              <span>{compliance.detail}</span>
-                            </div>
-                          )}
+                          {renderToneBadge(badgeTone, compliance.label)}
                         </div>
 
-                        <div className="space-y-2.5 pt-1">
+                        <p className="text-xs text-stone-600 mt-2">{group.description}</p>
+
+                        {compliance.status !== 'empty' && (
+                          <p
+                            className={`text-xs mt-1.5 font-medium ${
+                              compliance.status === 'action_needed'
+                                ? 'text-amber-900'
+                                : 'text-emerald-800'
+                            }`}
+                          >
+                            {compliance.detail}
+                          </p>
+                        )}
+
+                        {/* Slots List */}
+                        <div className="mt-4 space-y-2.5">
                           {group.slots.map((slot) => {
-                            const assigned = activeMonthAssignments[slot.id];
-
-                            if (assigned) {
-                              return (
-                                <div
-                                  key={slot.id}
-                                  className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="min-w-0">
-                                      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                                        {slot.title}
-                                      </div>
-                                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                                        <span className="font-bold text-sm text-stone-900 truncate">
-                                          {assigned.fullName}
-                                        </span>
-                                        <span
-                                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                            assigned.gender === 'Female'
-                                              ? 'bg-purple-100 text-purple-800'
-                                              : 'bg-sky-100 text-sky-800'
-                                          }`}
-                                        >
-                                          {assigned.gender}
-                                        </span>
-                                      </div>
-                                      {viewMode === 'coordinator' && (
-                                        <div className="flex items-center gap-3 text-xs text-stone-500 mt-1">
-                                          <span className="inline-flex items-center gap-1">
-                                            <Phone className="w-3 h-3" />
-                                            {assigned.phone}
-                                          </span>
-                                          {assigned.spouseName && (
-                                            <span className="inline-flex items-center gap-1">
-                                              <Heart className="w-3 h-3 text-rose-500" />
-                                              Spouse: {assigned.spouseName}
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    {viewMode === 'coordinator' && (
-                                      <div className="flex items-center gap-1.5 shrink-0">
-                                        <button
-                                          type="button"
-                                          disabled={isSaving}
-                                          onClick={() => openSwapModal(group, slot, assigned)}
-                                          title="Add Sunday Step-in Note"
-                                          className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-50"
-                                        >
-                                          <CalendarDays className="w-3.5 h-3.5" />
-                                          <span>Step-In</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={isSaving}
-                                          onClick={() =>
-                                            handleRemoveAssignment(group, slot, assigned.fullName)
-                                          }
-                                          title="Remove Volunteer"
-                                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 disabled:opacity-50"
-                                        >
-                                          <Trash2 className="w-4 h-4" />
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {assigned.swaps.length > 0 && (
-                                    <div className="space-y-1.5 pt-1 border-t border-stone-200/80">
-                                      {assigned.swaps.map((sw) => (
-                                        <div
-                                          key={sw.id}
-                                          className="flex items-center justify-between gap-2 text-xs bg-amber-50 border border-amber-200 text-amber-950 px-2.5 py-1.5 rounded-lg"
-                                        >
-                                          <div>
-                                            <span className="font-bold">{sw.sundayDate}:</span>{' '}
-                                            <span>
-                                              <strong>{sw.substituteName}</strong> stepping in
-                                            </span>
-                                            {sw.reason && (
-                                              <span className="text-amber-800"> ({sw.reason})</span>
-                                            )}
-                                          </div>
-                                          {viewMode === 'coordinator' && (
-                                            <button
-                                              type="button"
-                                              disabled={isSaving}
-                                              onClick={() => handleDeleteSwap(sw.id)}
-                                              className="text-amber-800 hover:text-rose-700 shrink-0 disabled:opacity-50"
-                                            >
-                                              <X className="w-3.5 h-3.5" />
-                                            </button>
-                                          )}
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            }
+                            const assignedVol = activeMonthAssignments[slot.id];
 
                             return (
                               <div
                                 key={slot.id}
-                                className="p-3 rounded-xl border border-dashed border-stone-300 bg-white flex items-center justify-between gap-2"
+                                className={`rounded-xl border p-3 ${
+                                  assignedVol
+                                    ? 'bg-emerald-50/50 border-emerald-200'
+                                    : 'bg-stone-50 border-dashed border-stone-300'
+                                }`}
                               >
-                                <div>
-                                  <div className="text-xs font-bold text-stone-700">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-bold uppercase tracking-wide text-stone-600">
                                     {slot.title}
-                                  </div>
-                                  <div className="text-[11px] text-stone-400">
-                                    Open for all Sundays in {MONTH_NAMES[selectedMonth]}
-                                  </div>
+                                  </span>
+                                  {assignedVol && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800">
+                                      <UserCheck className="w-3.5 h-3.5" />
+                                      <span>Assigned</span>
+                                    </span>
+                                  )}
                                 </div>
 
-                                <button
-                                  type="button"
-                                  onClick={() => openSignupModal(group, slot)}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#231912] hover:bg-[#3A2A1E] text-[#F9D67A] text-xs font-bold transition-colors shrink-0"
-                                >
-                                  <UserPlus className="w-3.5 h-3.5" />
-                                  <span>Sign Up</span>
-                                </button>
+                                {assignedVol ? (
+                                  <div className="mt-1.5 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                      <div>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="text-sm font-bold text-stone-900">
+                                            {assignedVol.fullName}
+                                          </span>
+                                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-white border border-stone-200 text-stone-600 font-medium">
+                                            {assignedVol.gender}
+                                          </span>
+                                          {assignedVol.spouseName && (
+                                            <span className="inline-flex items-center gap-1 text-[11px] text-stone-500">
+                                              <Heart className="w-3 h-3 text-rose-500" />
+                                              Spouse: {assignedVol.spouseName}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <span className="inline-flex items-center gap-1 text-xs text-stone-600 mt-0.5">
+                                          <Phone className="w-3 h-3" />
+                                          {assignedVol.phone}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          disabled={isSaving}
+                                          onClick={() =>
+                                            openDeregisterModal(group, slot, assignedVol)
+                                          }
+                                          className="text-xs font-semibold text-rose-700 hover:text-rose-900 hover:underline disabled:opacity-50"
+                                        >
+                                          Deregister
+                                        </button>
+
+                                        {viewMode === 'coordinator' && coordinatorUnlocked && (
+                                          <button
+                                            type="button"
+                                            disabled={isSaving}
+                                            onClick={() =>
+                                              handleRemoveAssignment(
+                                                group,
+                                                slot,
+                                                assignedVol.fullName
+                                              )
+                                            }
+                                            title="Coordinator direct remove"
+                                            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 hover:text-rose-700 disabled:opacity-50"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                            <span>Remove</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {viewMode === 'coordinator' && coordinatorUnlocked && (
+                                      <div className="flex items-center justify-between gap-2 text-xs text-stone-600 pt-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => openSwapModal(group, slot, assignedVol)}
+                                          className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline"
+                                        >
+                                          <Plus className="w-3 h-3" />
+                                          <span>Add Sunday Step-In Note</span>
+                                        </button>
+                                      </div>
+                                    )}
+
+                                    {/* Swap / Step-in Notes */}
+                                    {assignedVol.swaps.length > 0 && (
+                                      <div className="mt-2 pt-2 border-t border-emerald-200/80 space-y-1">
+                                        {assignedVol.swaps.map((sw) => (
+                                          <div
+                                            key={sw.id}
+                                            className="flex items-center justify-between gap-2 text-xs bg-amber-50 text-amber-950 px-2.5 py-1.5 rounded-lg border border-amber-200"
+                                          >
+                                            <span>
+                                              <strong>{sw.sundayDate}</strong>: {sw.substituteName}{' '}
+                                              stepping in
+                                              {sw.reason ? ` (${sw.reason})` : ''}
+                                            </span>
+                                            {viewMode === 'coordinator' && coordinatorUnlocked && (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleDeleteSwap(sw.id)}
+                                                className="text-rose-700 hover:text-rose-900"
+                                                title="Delete note"
+                                              >
+                                                <X className="w-3.5 h-3.5" />
+                                              </button>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="mt-2 flex items-center justify-between gap-2">
+                                    <span className="text-xs text-stone-500 italic">
+                                      Open spot for {MONTH_NAMES[selectedMonth]} {selectedYear}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() => openSignupModal(group, slot)}
+                                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition disabled:opacity-50"
+                                    >
+                                      <UserPlus className="w-3.5 h-3.5" />
+                                      <span>Sign Up</span>
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+          </>
+        )}
       </main>
 
-      {/* ==================================================================== */}
-      {/* MODAL 1: VOLUNTEER SIGN-UP MODAL                                     */}
-      {/* ==================================================================== */}
+      {/* ===================================================================== */}
+      {/* SIGNUP MODAL                                                          */}
+      {/* ===================================================================== */}
       {signupModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl border border-stone-200 overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="px-5 py-4 bg-[#231912] text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-[#F9D67A]">
-                  {MONTH_NAMES[selectedMonth]} {selectedYear} • {signupModal.slot.title}
-                </div>
-                <h3 className="text-lg font-extrabold">{signupModal.group.name}</h3>
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                  {MONTH_NAMES[selectedMonth]} {selectedYear} · {signupModal.group.time}
+                </p>
+                <h3 className="text-lg font-extrabold text-stone-900 mt-0.5">
+                  Sign Up: {signupModal.group.name}
+                </h3>
+                <p className="text-xs text-stone-600">Role: {signupModal.slot.title}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setSignupModal(null)}
-                className="p-1.5 rounded-lg text-stone-300 hover:text-white hover:bg-white/10"
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSignupSubmit} className="p-5 space-y-4 overflow-y-auto">
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
-                <Info className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold">
-                    Commitment: Every Sunday in {MONTH_NAMES[selectedMonth]} ({sundayNumbersText})
-                  </p>
-                  <p className="mt-0.5 text-amber-900">
-                    {signupModal.group.policyType === 'nursery_female_only'
-                      ? 'Nursery Policy: Only approved female volunteers may serve in the Nursery.'
-                      : signupModal.group.policyType === 'two_adult_class'
-                      ? 'Two-Adult Rule: Married couples cannot pair together, and mixed-gender classes require both a female and male volunteer.'
-                      : 'Volunteers may hold only one role per month.'}
-                  </p>
-                </div>
+            {signupModal.group.policyType === 'nursery_female_only' && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                <Info className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>
+                  Nursery roles are restricted to <strong>Female</strong> volunteers per Child
+                  Safeguarding Policy #2.
+                </span>
               </div>
+            )}
 
+            {formError && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+                <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSignupSubmit} className="space-y-3.5">
               {directoryOptions.length > 0 && (
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                    Select Saved Volunteer (Optional)
-                  </label>
-                  <select
-                    value={selectedDirectoryId}
-                    onChange={(e) => handleDirectorySelect(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    <option value="custom">— Enter My Details —</option>
-                    {directoryOptions.map((vol) => (
-                      <option key={vol.id} value={vol.id}>
-                        {vol.fullName} ({vol.gender})
-                        {vol.spouseName ? ` • Spouse: ${vol.spouseName}` : ''}
-                      </option>
-                    ))}
-                  </select>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-stone-700">
+                      Quick-Fill from Approved Directory (Search)
+                    </label>
+                    {selectedDirectoryId !== 'custom' && (
+                      <button
+                        type="button"
+                        onClick={handleClearDirectorySelection}
+                        className="text-[11px] font-semibold text-amber-900 hover:underline"
+                      >
+                        Clear selection
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={directorySearch}
+                      onChange={(e) => {
+                        setDirectorySearch(e.target.value);
+                        if (selectedDirectoryId !== 'custom') {
+                          setSelectedDirectoryId('custom');
+                        }
+                      }}
+                      placeholder="Search approved volunteer by name or phone..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-stone-300 bg-white text-sm"
+                    />
+                  </div>
+
+                  {directorySearch.trim().length > 0 && selectedDirectoryId === 'custom' && (
+                    <div className="max-h-36 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 divide-y divide-stone-200/70">
+                      {filteredDirectoryResults.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-stone-500 italic">
+                          No matching approved volunteer found. You can still type details below.
+                        </p>
+                      ) : (
+                        filteredDirectoryResults.map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => handleSelectDirectoryVolunteer(d)}
+                            className="w-full px-3 py-2 text-left hover:bg-amber-50 transition flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <span className="font-bold text-stone-900">{d.fullName}</span>
+                              <span className="text-stone-500 ml-1.5">({d.gender})</span>
+                            </div>
+                            <span className="font-mono text-stone-600">{d.phone}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formFullName}
+                  onChange={(e) => setFormFullName(e.target.value)}
+                  placeholder="e.g. Faith Wanjiku"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                    Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formFullName}
-                    onChange={(e) => setFormFullName(e.target.value)}
-                    placeholder="Enter full name"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                    WhatsApp Phone *
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Phone Number (07xxxxxxxx) *
                   </label>
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
                     required
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
-                    placeholder="+254 7XX XXX XXX"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    placeholder="07xxxxxxxx"
+                    className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                    Gender *
-                  </label>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Gender *</label>
                   <select
                     value={formGender}
-                    disabled={signupModal.group.policyType === 'nursery_female_only'}
                     onChange={(e) => setFormGender(e.target.value as Gender)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm bg-white disabled:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    disabled={signupModal.group.policyType === 'nursery_female_only'}
+                    className="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-sm disabled:bg-stone-100"
                   >
                     <option value="Female">Female</option>
-                    <option value="Male">Male</option>
+                    {signupModal.group.policyType !== 'nursery_female_only' && (
+                      <option value="Male">Male</option>
+                    )}
                   </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                    Spouse Name (If Also Serving)
-                  </label>
-                  <input
-                    type="text"
-                    value={formSpouseName}
-                    onChange={(e) => setFormSpouseName(e.target.value)}
-                    placeholder="Optional (for Two-Adult check)"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-stone-700 cursor-pointer pt-1">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Spouse Name (optional — for Two-Adult Rule check)
+                </label>
+                <input
+                  type="text"
+                  value={formSpouseName}
+                  onChange={(e) => setFormSpouseName(e.target.value)}
+                  placeholder="Enter spouse’s full name if married"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <label className="flex items-start gap-2 text-xs text-stone-700 pt-1 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={formApprovedConfirmed}
                   onChange={(e) => setFormApprovedConfirmed(e.target.checked)}
-                  className="mt-0.5 rounded border-stone-300 text-amber-700 focus:ring-amber-500"
+                  className="mt-0.5 rounded border-stone-300"
                 />
                 <span>
-                  I confirm I am an approved Emmanuel Baptist Church Children's Ministry
-                  volunteer and have read the Child Safeguarding Policy above.
+                  I confirm I am an approved Children’s Ministry volunteer and will serve every
+                  Sunday in {MONTH_NAMES[selectedMonth]} {selectedYear}.
                 </span>
               </label>
 
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setSignupModal(null)}
-                  className="px-4 py-2.5 rounded-xl text-sm font-semibold text-stone-600 hover:bg-stone-100"
+                  className="px-4 py-2 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl bg-[#231912] hover:bg-[#3A2A1E] text-[#F9D67A] text-sm font-bold flex items-center gap-2 disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold disabled:opacity-50"
                 >
-                  <UserCheck className="w-4 h-4" />
-                  <span>{isSaving ? 'Saving...' : 'Confirm Sign-Up'}</span>
+                  {isSaving ? 'Saving...' : 'Confirm Sign Up'}
                 </button>
               </div>
             </form>
@@ -1866,46 +1955,120 @@ export default function SundaySchoolSchedulePage() {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* MODAL 2: SUNDAY STEP-IN / SUBSTITUTION MODAL (COORDINATOR)           */}
-      {/* ==================================================================== */}
-      {swapModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
-            <div className="px-5 py-4 bg-[#231912] text-white flex items-center justify-between">
+      {/* ===================================================================== */}
+      {/* DEREGISTER PHONE VERIFICATION POPUP                                   */}
+      {/* ===================================================================== */}
+      {deregisterModal && (
+        <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-[#F9D67A]">
-                  Sunday Absence & Step-In Note
-                </div>
-                <h3 className="text-base font-extrabold">{swapModal.volunteer.fullName}</h3>
+                <h3 className="text-base font-extrabold text-stone-900">
+                  Deregister {deregisterModal.volunteer.fullName}
+                </h3>
+                <p className="text-xs text-stone-600 mt-0.5">
+                  {deregisterModal.group.name} · {deregisterModal.slot.title} (
+                  {MONTH_NAMES[selectedMonth]} {selectedYear})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeregisterModal(null)}
+                className="p-1 rounded-lg text-stone-500 hover:bg-stone-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-stone-700">
+              Enter the phone number (<span className="font-mono font-semibold">07xxxxxxxx</span>)
+              used during signup to remove this name and reopen the role.
+            </p>
+
+            {deregisterError && (
+              <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+                <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>{deregisterError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleDeregisterSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Phone Number (07xxxxxxxx) *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  required
+                  value={deregisterPhone}
+                  onChange={(e) => setDeregisterPhone(e.target.value)}
+                  placeholder="07xxxxxxxx"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeregisterModal(null)}
+                  className="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {isSaving ? 'Removing...' : 'Deregister'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* COORDINATOR STEP-IN / SWAP NOTE MODAL                                 */}
+      {/* ===================================================================== */}
+      {swapModal && (
+        <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-extrabold text-stone-900">
+                  Sunday Step-In Note: {swapModal.volunteer.fullName}
+                </h3>
+                <p className="text-xs text-stone-600">
+                  {swapModal.group.name} · {swapModal.slot.title}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSwapModal(null)}
-                className="p-1.5 rounded-lg text-stone-300 hover:text-white"
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSwapSubmit} className="p-5 space-y-4">
-              <p className="text-xs text-stone-600">
-                Record which Sunday in <strong>{MONTH_NAMES[selectedMonth]}</strong>{' '}
-                {swapModal.volunteer.fullName} will be unavailable for{' '}
-                <strong>
-                  {swapModal.group.name} ({swapModal.slot.title})
-                </strong>{' '}
-                and who from the WhatsApp group is stepping in.
-              </p>
+            {swapError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+                {swapError}
+              </div>
+            )}
 
+            <form onSubmit={handleSwapSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                  Sunday Unavailable *
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Sunday Date *
                 </label>
                 <select
                   value={swapSunday}
                   onChange={(e) => setSwapSunday(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-sm"
                 >
                   {sundayDropdownOptions.map((opt) => (
                     <option key={opt} value={opt}>
@@ -1916,7 +2079,7 @@ export default function SundaySchoolSchedulePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
+                <label className="block text-xs font-bold text-stone-700 mb-1">
                   Volunteer Stepping In *
                 </label>
                 <input
@@ -1924,40 +2087,38 @@ export default function SundaySchoolSchedulePage() {
                   required
                   value={swapSubstitute}
                   onChange={(e) => setSwapSubstitute(e.target.value)}
-                  placeholder="Enter substitute volunteer's name"
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  placeholder="Substitute volunteer full name"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 mb-1">
-                  Note / Reason (Optional)
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Reason (optional)
                 </label>
                 <input
                   type="text"
                   value={swapReason}
                   onChange={(e) => setSwapReason(e.target.value)}
-                  placeholder="e.g. Confirmed in WhatsApp group"
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  placeholder="e.g. Out of town / family event"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
                 />
               </div>
-
-              {swapError && <p className="text-xs font-semibold text-rose-600">{swapError}</p>}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setSwapModal(null)}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-stone-600 hover:bg-stone-100"
+                  className="px-4 py-2 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 py-2 rounded-xl bg-[#231912] text-[#F9D67A] text-sm font-bold disabled:opacity-60"
+                  className="px-4 py-2 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-semibold disabled:opacity-50"
                 >
-                  {isSaving ? 'Saving...' : 'Save Step-In Note'}
+                  {isSaving ? 'Saving...' : 'Save Note'}
                 </button>
               </div>
             </form>
@@ -1965,114 +2126,111 @@ export default function SundaySchoolSchedulePage() {
         </div>
       )}
 
-      {/* ==================================================================== */}
-      {/* MODAL 3: APPROVED VOLUNTEERS DIRECTORY (COORDINATOR)                 */}
-      {/* ==================================================================== */}
+      {/* ===================================================================== */}
+      {/* COORDINATOR APPROVED DIRECTORY MODAL                                  */}
+      {/* ===================================================================== */}
       {directoryModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl shadow-2xl border border-stone-200 overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="px-5 py-4 bg-[#231912] text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-[#F9D67A]">
-                  Children's Ministry Roster
-                </div>
-                <h3 className="text-lg font-extrabold">
-                  Approved Volunteers ({directory.length})
+                <h3 className="text-lg font-extrabold text-stone-900">
+                  Approved Volunteers Directory
                 </h3>
+                <p className="text-xs text-stone-600">
+                  Manage approved volunteers and spouse pairings for safeguarding checks.
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDirectoryModalOpen(false)}
-                className="p-1.5 rounded-lg text-stone-300 hover:text-white"
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-5">
-              <form
-                onSubmit={handleAddDirectoryVolunteer}
-                className="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-3"
-              >
-                <div className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                  Add Approved Volunteer
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
-                    type="text"
-                    value={dirName}
-                    onChange={(e) => setDirName(e.target.value)}
-                    placeholder="Full Name *"
-                    className="px-3 py-2 rounded-lg border border-stone-300 text-sm bg-white"
-                  />
-                  <input
-                    type="tel"
-                    value={dirPhone}
-                    onChange={(e) => setDirPhone(e.target.value)}
-                    placeholder="Phone (+254...) *"
-                    className="px-3 py-2 rounded-lg border border-stone-300 text-sm bg-white"
-                  />
-                  <select
-                    value={dirGender}
-                    onChange={(e) => setDirGender(e.target.value as Gender)}
-                    className="px-3 py-2 rounded-lg border border-stone-300 text-sm bg-white"
-                  >
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={dirSpouse}
-                    onChange={(e) => setDirSpouse(e.target.value)}
-                    placeholder="Spouse Name (optional)"
-                    className="px-3 py-2 rounded-lg border border-stone-300 text-sm bg-white"
-                  />
-                </div>
-                {dirError && <p className="text-xs font-semibold text-rose-600">{dirError}</p>}
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#231912] text-[#F9D67A] text-xs font-bold disabled:opacity-60"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isSaving ? 'Adding...' : 'Add to Approved List'}</span>
-                </button>
-              </form>
+            {dirError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+                {dirError}
+              </div>
+            )}
 
+            <form
+              onSubmit={handleAddDirectoryVolunteer}
+              className="space-y-3 border-b border-stone-200 pb-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={dirName}
+                  onChange={(e) => setDirName(e.target.value)}
+                  placeholder="Full Name *"
+                  className="px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  required
+                  value={dirPhone}
+                  onChange={(e) => setDirPhone(e.target.value)}
+                  placeholder="07xxxxxxxx *"
+                  className="px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+                <select
+                  value={dirGender}
+                  onChange={(e) => setDirGender(e.target.value as Gender)}
+                  className="px-3 py-2 rounded-xl border border-stone-300 bg-white text-sm"
+                >
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                </select>
+                <input
+                  type="text"
+                  value={dirSpouse}
+                  onChange={(e) => setDirSpouse(e.target.value)}
+                  placeholder="Spouse Name (optional)"
+                  className="px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isSaving ? 'Adding...' : 'Add to Directory'}</span>
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                Saved Volunteers ({directory.length})
+              </h4>
               {directory.length === 0 ? (
-                <div className="border border-dashed border-stone-300 rounded-xl p-6 text-center text-xs text-stone-500">
-                  No volunteers in the directory yet. Names will appear here automatically as
-                  volunteers sign up or when you add them above.
-                </div>
+                <p className="text-xs text-stone-500 italic">No volunteers in directory yet.</p>
               ) : (
-                <div className="divide-y divide-stone-200 border border-stone-200 rounded-xl overflow-hidden">
-                  {directory
-                    .slice()
-                    .sort((a, b) => a.fullName.localeCompare(b.fullName))
-                    .map((person) => (
-                      <div
-                        key={person.id}
-                        className="px-3.5 py-2.5 bg-white flex items-center justify-between gap-2 text-sm"
-                      >
-                        <div>
-                          <div className="font-bold text-stone-900">{person.fullName}</div>
-                          <div className="text-xs text-stone-500">
-                            {person.phone}
-                            {person.spouseName ? ` • Spouse: ${person.spouseName}` : ''}
-                          </div>
-                        </div>
-                        <span
-                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                            person.gender === 'Female'
-                              ? 'bg-purple-100 text-purple-800'
-                              : 'bg-sky-100 text-sky-800'
-                          }`}
-                        >
-                          {person.gender}
+                <ul className="divide-y divide-stone-100">
+                  {directory.map((d) => (
+                    <li
+                      key={d.id}
+                      className="py-2 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-stone-900">{d.fullName}</span>
+                        <span className="text-stone-500 ml-2">
+                          {d.gender} · {d.phone}
                         </span>
                       </div>
-                    ))}
-                </div>
+                      {d.spouseName && (
+                        <span className="text-stone-500">Spouse: {d.spouseName}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </div>
