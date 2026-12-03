@@ -1903,7 +1903,7 @@ export default function SundaySchoolSchedulePage() {
                   className="mt-0.5 rounded border-stone-300"
                 />
                 <span>
-                  I confirm I am an approved Children’s Ministry volunteer.
+                  I confirm I am an approved Children’s Ministry volunteer and have signed the EBC Child Protection Policy document.
                 </span>
               </label>
 
