@@ -1151,7 +1151,7 @@ export default function SundaySchoolSchedulePage() {
       )}
 
       {/* Sticky Ministry Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 shadow-xs">
+      <header className="z-30 bg-white/95 backdrop-blur border-b border-stone-200 shadow-xs">
         <div className="max-w-6xl mx-auto px-4 py-3.5">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             {/* Brand Title */}
