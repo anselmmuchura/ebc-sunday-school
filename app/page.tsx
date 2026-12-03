@@ -1184,6 +1184,72 @@ export default function SundaySchoolSchedulePage() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+        {/* ================================================================== */}
+        {/* 2. CHILD SAFEGUARDING POLICY — POINTS TO NOTE                      */}
+        {/* ================================================================== */}
+        <section className="bg-amber-50/95 border-2 border-amber-300 rounded-2xl shadow-xs overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setPolicyExpanded((prev) => !prev)}
+            className="w-full px-4 sm:px-5 py-3.5 bg-amber-100/80 border-b border-amber-200 flex items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-center gap-2.5">
+              <ShieldAlert className="w-5 h-5 text-amber-900 shrink-0" />
+              <span className="font-bold text-sm sm:text-base text-amber-950">
+                Child Safeguarding Policy
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 bg-amber-200/70 px-2.5 py-1 rounded-full">
+              {policyExpanded ? (
+                <>
+                  Hide <ChevronUp className="w-3.5 h-3.5" />
+                </>
+              ) : (
+                <>
+                  Read Policy <ChevronDown className="w-3.5 h-3.5" />
+                </>
+              )}
+            </span>
+          </button>
+
+          {policyExpanded && (
+            <div className="p-4 sm:p-5 text-xs sm:text-sm text-amber-950 space-y-2 leading-relaxed">
+              <p className="font-bold tracking-wide uppercase text-amber-900">POINTS TO NOTE:</p>
+              <p>
+                <strong>1. Two Adult Rule:</strong> At least two approved Volunteers and/or
+                Employees will be present at activities involving children. Two adults who are
+                married to each other do not satisfy the Two Adult Rule. For activities involving
+                children of mixed gender, there should be at least one female and one male
+                volunteer to satisfy the two-adult rule. For activities involving girls-only
+                children, at least one volunteer should be female to satisfy the two-adult rule.
+              </p>
+              <p>
+                <strong>2. Nursery Area:</strong> Neither young (16-18 years) nor adult, male
+                person is ordinarily allowed to be involved in activities in the nursery area (0-6
+                months’ children).
+              </p>
+              <p>
+                <strong>3. Exceptions include;</strong>
+              </p>
+              <ul className="pl-4 space-y-1">
+                <li>
+                  when the presence is required for purposes of sign-in or sign-off for the
+                  child to the adult responsible for the nursery care.
+                </li>
+                <li>
+                  when the presence is required for purposes of attending to the child at the
+                  request of the adult responsible for the nursery care.
+                </li>
+                <li>a bonafide emergency</li>
+              </ul>
+              <div className="pt-2 mt-2 border-t border-amber-200/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-amber-900">
+                <span>• Commitment: Atleast 2 Sundays in your chosen month</span>
+                <span>• Limit: 1 role per volunteer per month</span>
+              </div>
+            </div>
+          )}
+        </section>
+        
         {/* Month / Year Navigator & Progress Card */}
         <section className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-4">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -1271,72 +1337,6 @@ export default function SundaySchoolSchedulePage() {
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-        </section>
-
-        {/* ================================================================== */}
-        {/* 2. CHILD SAFEGUARDING POLICY — POINTS TO NOTE                      */}
-        {/* ================================================================== */}
-        <section className="bg-amber-50/95 border-2 border-amber-300 rounded-2xl shadow-xs overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setPolicyExpanded((prev) => !prev)}
-            className="w-full px-4 sm:px-5 py-3.5 bg-amber-100/80 border-b border-amber-200 flex items-center justify-between gap-3 text-left"
-          >
-            <div className="flex items-center gap-2.5">
-              <ShieldAlert className="w-5 h-5 text-amber-900 shrink-0" />
-              <span className="font-bold text-sm sm:text-base text-amber-950">
-                Child Safeguarding Policy
-              </span>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 bg-amber-200/70 px-2.5 py-1 rounded-full">
-              {policyExpanded ? (
-                <>
-                  Hide <ChevronUp className="w-3.5 h-3.5" />
-                </>
-              ) : (
-                <>
-                  Read Policy <ChevronDown className="w-3.5 h-3.5" />
-                </>
-              )}
-            </span>
-          </button>
-
-          {policyExpanded && (
-            <div className="p-4 sm:p-5 text-xs sm:text-sm text-amber-950 space-y-2 leading-relaxed">
-              <p className="font-bold tracking-wide uppercase text-amber-900">POINTS TO NOTE:</p>
-              <p>
-                <strong>1. Two Adult Rule:</strong> At least two approved Volunteers and/or
-                Employees will be present at activities involving children. Two adults who are
-                married to each other do not satisfy the Two Adult Rule. For activities involving
-                children of mixed gender, there should be at least one female and one male
-                volunteer to satisfy the two-adult rule. For activities involving girls-only
-                children, at least one volunteer should be female to satisfy the two-adult rule.
-              </p>
-              <p>
-                <strong>2. Nursery Area:</strong> Neither young (16-18 years) nor adult, male
-                person is ordinarily allowed to be involved in activities in the nursery area (0-6
-                months’ children).
-              </p>
-              <p>
-                <strong>3. Exceptions include;</strong>
-              </p>
-              <ul className="pl-4 space-y-1">
-                <li>
-                  when the presence is required for purposes of sign-in or sign-off for the
-                  child to the adult responsible for the nursery care.
-                </li>
-                <li>
-                  when the presence is required for purposes of attending to the child at the
-                  request of the adult responsible for the nursery care.
-                </li>
-                <li>a bonafide emergency</li>
-              </ul>
-              <div className="pt-2 mt-2 border-t border-amber-200/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-amber-900">
-                <span>• Commitment: Atleast 2 Sundays in your chosen month</span>
-                <span>• Limit: 1 role per volunteer per month</span>
-              </div>
-            </div>
-          )}
         </section>
 
         
@@ -1903,8 +1903,7 @@ export default function SundaySchoolSchedulePage() {
                   className="mt-0.5 rounded border-stone-300"
                 />
                 <span>
-                  I confirm I am an approved Children’s Ministry volunteer and will serve every
-                  Sunday in {MONTH_NAMES[selectedMonth]} {selectedYear}.
+                  I confirm I am an approved Children’s Ministry volunteer.
                 </span>
               </label>
 
