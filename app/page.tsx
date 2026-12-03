@@ -169,7 +169,7 @@ const SHORT_MONTHS: readonly string[] = [
   'Dec',
 ];
 
-const AVAILABLE_YEARS: readonly number[] = [2027, 2028];
+const AVAILABLE_YEARS: readonly number[] = [2027];
 const COORDINATOR_PIN = '2001';
 const PHONE_FORMAT_REGEX = /^07\d{8}$/;
 
