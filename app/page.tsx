@@ -1152,19 +1152,19 @@ export default function SundaySchoolSchedulePage() {
               <p>
                 <strong>3. Exceptions include;</strong>
               </p>
-              <ul className="pl-4 space-y-1">
+              <ul className="pl-4 space-y-1 list-disc">
                 <li>
-                  4. ● when the presence is required for purposes of sign-in or sign-off for the
+                  when the presence is required for purposes of sign-in or sign-off for the
                   child to the adult responsible for the nursery care.
                 </li>
                 <li>
-                  5. ● when the presence is required for purposes of attending to the child at the
+                  when the presence is required for purposes of attending to the child at the
                   request of the adult responsible for the nursery care.
                 </li>
-                <li>6. ● a bonafide emergency</li>
+                <li>a bonafide emergency</li>
               </ul>
               <div className="pt-2 mt-2 border-t border-amber-200/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-amber-900">
-                <span>• Commitment: Every Sunday in your chosen month</span>
+                <span>• Commitment: at least two Sundays in your chosen month</span>
                 <span>• Limit: 1 role per volunteer per month</span>
               </div>
             </div>
