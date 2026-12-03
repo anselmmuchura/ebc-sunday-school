@@ -1177,33 +1177,7 @@ export default function SundaySchoolSchedulePage() {
                 <span>{isSyncing ? 'Syncing...' : 'Live DB'}</span>
               </button>
 
-              {/* View Mode Switcher */}
-              <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('volunteer')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                    viewMode === 'volunteer'
-                      ? 'bg-stone-900 text-white shadow-2xs'
-                      : 'text-stone-700 hover:text-stone-900'
-                  }`}
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Volunteer View</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('coordinator')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                    viewMode === 'coordinator'
-                      ? 'bg-amber-800 text-white shadow-2xs'
-                      : 'text-stone-700 hover:text-stone-900'
-                  }`}
-                >
-                  <UserCog className="w-3.5 h-3.5" />
-                  <span>Coordinator View</span>
-                </button>
-              </div>
+            
             </div>
           </div>
         </div>
