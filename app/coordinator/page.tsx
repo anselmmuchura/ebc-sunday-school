@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import {
   ShieldAlert,
   Calendar,
@@ -9,6 +10,7 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
+  Info,
   Lock,
   Unlock,
   Copy,
@@ -25,6 +27,7 @@ import {
   ChevronDown,
   ChevronUp,
   RefreshCw,
+  ArrowLeft,
 } from 'lucide-react';
 
 // ============================================================================
@@ -83,10 +86,30 @@ export interface VolunteerAssignment {
 export type MonthAssignments = Record<string, VolunteerAssignment>;
 export type ScheduleData = Record<string, MonthAssignments>;
 
+export interface SignupModalState {
+  group: RoleGroup;
+  slot: RoleSlot;
+}
+
 export interface SwapModalState {
   group: RoleGroup;
   slot: RoleSlot;
   volunteer: VolunteerAssignment;
+}
+
+export interface ValidationParams {
+  fullName: string;
+  phone: string;
+  gender: Gender;
+  spouseName: string;
+  group: RoleGroup;
+  slotId: string;
+  monthAssignments: MonthAssignments;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  error?: string;
 }
 
 export interface ComplianceStatus {
@@ -148,7 +171,7 @@ const ROLE_GROUPS: RoleGroup[] = [
   {
     id: 'reg-desk',
     name: 'Registration Desk',
-    time: '8:45 AM – 10:15 AM',
+    time: '8:45 AM – 12:15 PM',
     category: 'support',
     policyType: 'single_any',
     description: 'Welcome families, check in children, and guide visitors.',
@@ -160,7 +183,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '9:00 AM – 10:00 AM',
     category: '9am',
     policyType: 'nursery_female_only',
-    description: 'Infant & toddler care (0–6 months). Female volunteers only per Policy #2.',
+    description: 'Infant & toddler care (0–2 Years). Female volunteers only per Policy #2.',
     slots: [{ id: 'nursery-9am-1', title: 'Nursery Caregiver', roleType: 'Caregiver' }],
   },
   {
@@ -169,7 +192,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '9:00 AM – 10:00 AM',
     category: '9am',
     policyType: 'two_adult_class',
-    description: 'First service early childhood class. Requires Two-Adult Rule compliance.',
+    description: 'During AM Class. Requires Two-Adult Rule compliance.',
     slots: [
       { id: '3-6-9am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '3-6-9am-asst', title: 'Assistant', roleType: 'Assistant' },
@@ -181,7 +204,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '9:00 AM – 10:00 AM',
     category: '9am',
     policyType: 'two_adult_class',
-    description: 'First service elementary class. Requires Two-Adult Rule compliance.',
+    description: 'During AM Class. Requires Two-Adult Rule compliance.',
     slots: [
       { id: '7-11-9am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '7-11-9am-asst', title: 'Assistant', roleType: 'Assistant' },
@@ -190,10 +213,10 @@ const ROLE_GROUPS: RoleGroup[] = [
   {
     id: 'praise-time',
     name: 'Praise Time',
-    time: '9:45 AM – 10:15 AM',
-    category: 'support',
+    time: '9:55 AM – 10:30 AM',
+    category: '10am',
     policyType: 'single_any',
-    description: 'Lead children’s worship songs and memory verse actions.',
+    description: 'Lead children’s worship songs based on the New City Catechism Questions.',
     slots: [{ id: 'praise-time-1', title: 'Praise Time Leader', roleType: 'Leader' }],
   },
   {
@@ -215,7 +238,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Preschool class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '3-4-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '3-4-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -228,7 +251,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Kindergarten class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '5-6-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '5-6-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -241,7 +264,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Lower primary class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '7-8-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '7-8-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -254,7 +277,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Pre-teen class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '9-11-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '9-11-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -268,15 +291,12 @@ const ROLE_GROUPS: RoleGroup[] = [
     category: 'support',
     policyType: 'two_adult_class',
     description: 'Supervise hallways and accompany children during bathroom breaks.',
-    slots: [
-      { id: 'hall-monitor-1', title: 'Hall Monitor 1', roleType: 'Monitor' },
-      { id: 'hall-monitor-2', title: 'Hall Monitor 2', roleType: 'Monitor' },
-    ],
+    slots: [{ id: 'hall-monitor-1', title: 'Hall Monitor 1', roleType: 'Monitor' },],
   },
   {
     id: 'afternoon-minder',
     name: 'Afternoon Service Minder',
-    time: '12:00 PM – 2:00 PM',
+    time: '1:30 PM – 3:00 PM',
     category: 'support',
     policyType: 'single_any',
     description: 'Supervise children remaining during the afternoon service.',
@@ -284,7 +304,7 @@ const ROLE_GROUPS: RoleGroup[] = [
   },
 ];
 
-const TOTAL_ROLES_COUNT = ROLE_GROUPS.reduce((sum, group) => sum + group.slots.length, 0);
+const TOTAL_ROLES_COUNT = ROLE_GROUPS.reduce((sum, group) => sum + group.slots.length, 0); // 24
 
 // ============================================================================
 // DATE & SAFEGUARDING HELPER FUNCTIONS
@@ -436,6 +456,103 @@ function getGroupCompliance(
   };
 }
 
+function validateSignup({
+  fullName,
+  phone,
+  gender,
+  spouseName,
+  group,
+  slotId,
+  monthAssignments,
+}: ValidationParams): ValidationResult {
+  const cleanName = fullName.trim();
+  const cleanPhone = normalizePhone(phone);
+  const cleanSpouse = spouseName.trim();
+
+  if (!cleanName) {
+    return { valid: false, error: 'Please enter the volunteer’s full name.' };
+  }
+  if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
+    return {
+      valid: false,
+      error: 'Please enter a valid phone number in the format 07xxxxxxxx.',
+    };
+  }
+
+  const normName = normalizeName(cleanName);
+  const normSpouse = normalizeName(cleanSpouse);
+
+  if (normSpouse && normSpouse === normName) {
+    return { valid: false, error: 'Spouse name cannot be the same as the volunteer name.' };
+  }
+
+  for (const [existingSlotId, existingVol] of Object.entries(monthAssignments)) {
+    if (existingSlotId !== slotId && normalizeName(existingVol.fullName) === normName) {
+      const existingGroup = ROLE_GROUPS.find((g) =>
+        g.slots.some((s) => s.id === existingSlotId)
+      );
+      return {
+        valid: false,
+        error: `${cleanName} is already signed up for "${
+          existingGroup ? existingGroup.name : 'another role'
+        }" this month. Volunteers serve only one role per month.`,
+      };
+    }
+  }
+
+  if (group.policyType === 'nursery_female_only' && gender !== 'Female') {
+    return {
+      valid: false,
+      error:
+        'Child Safeguarding Policy (Point #2): Male volunteers are not allowed to serve in the Nursery area.',
+    };
+  }
+
+  if (group.policyType === 'two_adult_class') {
+    const otherVolunteers: VolunteerAssignment[] = group.slots
+      .filter((s) => s.id !== slotId)
+      .map((s) => monthAssignments[s.id])
+      .filter((v): v is VolunteerAssignment => Boolean(v));
+
+    for (const other of otherVolunteers) {
+      const otherNorm = normalizeName(other.fullName);
+      const otherSpouseNorm = normalizeName(other.spouseName);
+      if (
+        (normSpouse && normSpouse === otherNorm) ||
+        (otherSpouseNorm && otherSpouseNorm === normName)
+      ) {
+        return {
+          valid: false,
+          error: `Two-Adult Rule (Point #1): ${cleanName} and ${other.fullName} are married to each other and cannot satisfy the Two-Adult Rule in the same class.`,
+        };
+      }
+    }
+
+    if (otherVolunteers.length === group.slots.length - 1) {
+      const combinedGenders: Gender[] = [...otherVolunteers.map((v) => v.gender), gender];
+      const hasFemale = combinedGenders.includes('Female');
+      const hasMale = combinedGenders.includes('Male');
+
+      if (!hasFemale) {
+        return {
+          valid: false,
+          error:
+            'Two-Adult Rule (Point #1): This class already has male volunteer(s). The final open spot must be filled by a Female volunteer to satisfy the Two-Adult Rule.',
+        };
+      }
+      if (!hasMale) {
+        return {
+          valid: false,
+          error:
+            'Two-Adult Rule (Point #1): For mixed-gender children’s classes, at least one Male and one Female volunteer are required. Please sign up a Male volunteer for the final spot or join a class with an open spot.',
+        };
+      }
+    }
+  }
+
+  return { valid: true };
+}
+
 // ============================================================================
 // COORDINATOR PAGE COMPONENT (/coordinator)
 // ============================================================================
@@ -459,6 +576,16 @@ export default function CoordinatorConsolePage() {
   const [coordinatorUnlocked, setCoordinatorUnlocked] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState<string>('');
   const [pinError, setPinError] = useState<string>('');
+
+  // Coordinator Signup Modal State
+  const [signupModal, setSignupModal] = useState<SignupModalState | null>(null);
+  const [selectedDirectoryId, setSelectedDirectoryId] = useState<string>('custom');
+  const [directorySearch, setDirectorySearch] = useState<string>('');
+  const [formFullName, setFormFullName] = useState<string>('');
+  const [formPhone, setFormPhone] = useState<string>('');
+  const [formGender, setFormGender] = useState<Gender>('Female');
+  const [formSpouseName, setFormSpouseName] = useState<string>('');
+  const [formError, setFormError] = useState<string>('');
 
   const [swapModal, setSwapModal] = useState<SwapModalState | null>(null);
   const [swapSunday, setSwapSunday] = useState<string>('');
@@ -551,9 +678,115 @@ export default function CoordinatorConsolePage() {
     });
   }, [shiftFilter, searchQuery, activeMonthAssignments]);
 
+  const directoryOptions = useMemo(() => {
+    if (!signupModal) return [];
+    return directory
+      .filter((d) =>
+        signupModal.group.policyType === 'nursery_female_only' ? d.gender === 'Female' : true
+      )
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [directory, signupModal]);
+
+  const filteredDirectoryResults = useMemo(() => {
+    const q = directorySearch.trim().toLowerCase();
+    if (!q) return directoryOptions;
+    return directoryOptions.filter(
+      (d) =>
+        d.fullName.toLowerCase().includes(q) ||
+        d.phone.toLowerCase().includes(q) ||
+        d.spouseName.toLowerCase().includes(q)
+    );
+  }, [directoryOptions, directorySearch]);
+
   const handleOpenMonthFromYear = (mIndex: number) => {
     setSelectedMonth(mIndex);
     setCalendarScope('month');
+  };
+
+  const openSignupModal = (group: RoleGroup, slot: RoleSlot) => {
+    setSignupModal({ group, slot });
+    setSelectedDirectoryId('custom');
+    setDirectorySearch('');
+    setFormFullName('');
+    setFormPhone('');
+    setFormGender('Female');
+    setFormSpouseName('');
+    setFormError('');
+  };
+
+  const handleSelectDirectoryVolunteer = (volunteer: DirectoryVolunteer) => {
+    setSelectedDirectoryId(volunteer.id);
+    setDirectorySearch(volunteer.fullName);
+    setFormError('');
+    setFormFullName(volunteer.fullName);
+    setFormPhone(volunteer.phone);
+    setFormGender(volunteer.gender);
+    setFormSpouseName(volunteer.spouseName);
+  };
+
+  const handleClearDirectorySelection = () => {
+    setSelectedDirectoryId('custom');
+    setDirectorySearch('');
+    setFormError('');
+    setFormFullName('');
+    setFormPhone('');
+    setFormSpouseName('');
+  };
+
+  const handleSignupSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!signupModal || isSaving) return;
+
+    const cleanPhone = normalizePhone(formPhone);
+
+    const validation = validateSignup({
+      fullName: formFullName,
+      phone: cleanPhone,
+      gender: formGender,
+      spouseName: formSpouseName,
+      group: signupModal.group,
+      slotId: signupModal.slot.id,
+      monthAssignments: activeMonthAssignments,
+    });
+
+    if (!validation.valid) {
+      setFormError(validation.error ?? 'Unable to complete signup.');
+      return;
+    }
+
+    setIsSaving(true);
+    setFormError('');
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'signup',
+          monthKey: activeMonthKey,
+          slotId: signupModal.slot.id,
+          fullName: formFullName.trim(),
+          phone: cleanPhone,
+          gender: formGender,
+          spouseName: formSpouseName.trim(),
+        }),
+      });
+      const data = (await res.json()) as ScheduleApiPostResponse;
+      if (!res.ok) {
+        setFormError(data.error || 'Could not save volunteer signup.');
+        await loadFromDatabase(true);
+        return;
+      }
+
+      await loadFromDatabase(true);
+      showToast(
+        `Assigned ${formFullName.trim()} to ${signupModal.group.name} (${signupModal.slot.title}).`
+      );
+      setSignupModal(null);
+    } catch {
+      setFormError('Network error saving signup. Please check your connection and try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleRemoveAssignment = async (
@@ -821,27 +1054,77 @@ export default function CoordinatorConsolePage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800">
                 <UserCog className="w-3.5 h-3.5" />
-                <span>Emmanuel Baptist Church Sunday School</span>
+                <span>Emmanuel Baptist Church · Coordinator Console (/coordinator)</span>
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900 mt-0.5">
-                Coordinator View
+                Sunday School Coordinator View
               </h1>
             </div>
 
-            <button
-              type="button"
-              onClick={() => loadFromDatabase(false)}
-              title="Refresh live schedule from Neon Postgres"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 transition self-start sm:self-auto"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>{isSyncing ? 'Syncing...' : 'Live DB'}</span>
-            </button>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-stone-50 text-stone-700 border border-stone-300 transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volunteer Roster</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => loadFromDatabase(false)}
+                title="Refresh live schedule from Neon Postgres"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                <span>{isSyncing ? 'Syncing...' : 'Live DB'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+        <section className="bg-amber-50/90 rounded-2xl border border-amber-200 p-4 shadow-2xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-amber-950 font-bold text-sm">
+              <ShieldAlert className="w-4 h-4 text-amber-800 shrink-0" />
+              <span>Child Safeguarding & Scheduling Rules</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPolicyExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 hover:text-amber-950"
+            >
+              <span>{policyExpanded ? 'Hide' : 'Show'}</span>
+              {policyExpanded ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+
+          {policyExpanded && (
+            <ul className="mt-2.5 grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs text-amber-950">
+              <li className="bg-white/80 rounded-xl p-3 border border-amber-200/80">
+                <strong className="block font-bold mb-0.5">1. Two-Adult Rule</strong>
+                Classes & Hall Monitors require non-spouse adults (mixed-gender balance for
+                full class teams).
+              </li>
+              <li className="bg-white/80 rounded-xl p-3 border border-amber-200/80">
+                <strong className="block font-bold mb-0.5">2. Nursery Female-Only</strong>
+                Nursery shifts (9–10 AM & 10 AM–12 PM) are strictly restricted to female
+                volunteers.
+              </li>
+              <li className="bg-white/80 rounded-xl p-3 border border-amber-200/80">
+                <strong className="block font-bold mb-0.5">3. One Role Per Month</strong>
+                Each volunteer signs up for one role per month. Coordinators can sign up volunteers,
+                manage swaps, removals, and the directory.
+              </li>
+            </ul>
+          )}
+        </section>
+        
         <section className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-4">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -925,46 +1208,6 @@ export default function CoordinatorConsolePage() {
           </div>
         </section>
 
-        <section className="bg-amber-50/90 rounded-2xl border border-amber-200 p-4 shadow-2xs">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-amber-950 font-bold text-sm">
-              <ShieldAlert className="w-4 h-4 text-amber-800 shrink-0" />
-              <span>Child Safeguarding & Scheduling Rules</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPolicyExpanded((prev) => !prev)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 hover:text-amber-950"
-            >
-              <span>{policyExpanded ? 'Hide' : 'Show'}</span>
-              {policyExpanded ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </button>
-          </div>
-
-          {policyExpanded && (
-            <ul className="mt-2.5 grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs text-amber-950">
-              <li className="bg-white/80 rounded-xl p-3 border border-amber-200/80">
-                <strong className="block font-bold mb-0.5">1. Two-Adult Rule</strong>
-                Classes & Hall Monitors require non-spouse adults (mixed-gender balance for
-                full class teams).
-              </li>
-              <li className="bg-white/80 rounded-xl p-3 border border-amber-200/80">
-                <strong className="block font-bold mb-0.5">2. Nursery Female-Only</strong>
-                Nursery shifts (9–10 AM & 10 AM–12 PM) are strictly restricted to female
-                volunteers.
-              </li>
-              <li className="bg-white/80 rounded-xl p-3 border border-amber-200/80">
-                <strong className="block font-bold mb-0.5">3. One Role Per Month</strong>
-                Each volunteer signs up for one role per month. Coordinators can manage swaps,
-                removals, and the directory.
-              </li>
-            </ul>
-          )}
-        </section>
 
         {calendarScope === 'year' ? (
           <section className="space-y-4">
@@ -1115,7 +1358,7 @@ export default function CoordinatorConsolePage() {
                     { id: 'open', label: 'Open Spots' },
                     { id: '9am', label: '9:00 AM Shift' },
                     { id: '10am', label: '10:00 AM Shift' },
-                    { id: 'support', label: 'Support & Desk' },
+                    { id: 'support', label: 'Support & Registration' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -1309,10 +1552,21 @@ export default function CoordinatorConsolePage() {
                                     )}
                                   </div>
                                 ) : (
-                                  <div className="mt-2">
+                                  <div className="mt-2 flex items-center justify-between gap-2">
                                     <span className="text-xs text-stone-500 italic">
                                       Open spot for {MONTH_NAMES[selectedMonth]} {selectedYear}
                                     </span>
+                                    {coordinatorUnlocked && (
+                                      <button
+                                        type="button"
+                                        disabled={isSaving}
+                                        onClick={() => openSignupModal(group, slot)}
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-semibold transition disabled:opacity-50"
+                                      >
+                                        <UserPlus className="w-3.5 h-3.5" />
+                                        <span>Sign Up Volunteer</span>
+                                      </button>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -1328,6 +1582,188 @@ export default function CoordinatorConsolePage() {
           </>
         )}
       </main>
+
+      {/* COORDINATOR VOLUNTEER SIGNUP MODAL */}
+      {signupModal && (
+        <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                  {MONTH_NAMES[selectedMonth]} {selectedYear} · {signupModal.group.time}
+                </p>
+                <h3 className="text-lg font-extrabold text-stone-900 mt-0.5">
+                  Sign Up Volunteer: {signupModal.group.name}
+                </h3>
+                <p className="text-xs text-stone-600">Role: {signupModal.slot.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSignupModal(null)}
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {signupModal.group.policyType === 'nursery_female_only' && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                <Info className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>
+                  Nursery roles are restricted to <strong>Female</strong> volunteers per Child
+                  Safeguarding Policy #2.
+                </span>
+              </div>
+            )}
+
+            {formError && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+                <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSignupSubmit} className="space-y-3.5">
+              {directoryOptions.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-stone-700">
+                      Quick-Fill from Approved Directory (Search)
+                    </label>
+                    {selectedDirectoryId !== 'custom' && (
+                      <button
+                        type="button"
+                        onClick={handleClearDirectorySelection}
+                        className="text-[11px] font-semibold text-amber-900 hover:underline"
+                      >
+                        Clear selection
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={directorySearch}
+                      onChange={(e) => {
+                        setDirectorySearch(e.target.value);
+                        if (selectedDirectoryId !== 'custom') {
+                          setSelectedDirectoryId('custom');
+                        }
+                      }}
+                      placeholder="Search approved volunteer by name or phone..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-stone-300 bg-white text-sm"
+                    />
+                  </div>
+
+                  {directorySearch.trim().length > 0 && selectedDirectoryId === 'custom' && (
+                    <div className="max-h-36 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 divide-y divide-stone-200/70">
+                      {filteredDirectoryResults.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-stone-500 italic">
+                          No matching approved volunteer found. You can still type details below.
+                        </p>
+                      ) : (
+                        filteredDirectoryResults.map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => handleSelectDirectoryVolunteer(d)}
+                            className="w-full px-3 py-2 text-left hover:bg-amber-50 transition flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <span className="font-bold text-stone-900">{d.fullName}</span>
+                              <span className="text-stone-500 ml-1.5">({d.gender})</span>
+                            </div>
+                            <span className="font-mono text-stone-600">{d.phone}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formFullName}
+                  onChange={(e) => setFormFullName(e.target.value)}
+                  placeholder="e.g. Faith Wanjiku"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Phone Number (07xxxxxxxx) *
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    required
+                    value={formPhone}
+                    onChange={(e) => setFormPhone(e.target.value)}
+                    placeholder="07xxxxxxxx"
+                    className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Gender *</label>
+                  <select
+                    value={formGender}
+                    onChange={(e) => setFormGender(e.target.value as Gender)}
+                    disabled={signupModal.group.policyType === 'nursery_female_only'}
+                    className="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-sm disabled:bg-stone-100"
+                  >
+                    <option value="Female">Female</option>
+                    {signupModal.group.policyType !== 'nursery_female_only' && (
+                      <option value="Male">Male</option>
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Spouse Name (optional — for Two-Adult Rule check)
+                </label>
+                <input
+                  type="text"
+                  value={formSpouseName}
+                  onChange={(e) => setFormSpouseName(e.target.value)}
+                  placeholder="Enter spouse’s full name if married"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSignupModal(null)}
+                  className="px-4 py-2 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-4 py-2 rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {isSaving ? 'Saving...' : 'Assign Volunteer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* COORDINATOR STEP-IN / SWAP NOTE MODAL */}
       {swapModal && (

@@ -29,10 +29,8 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
-// ============================================================================
-// TYPES & INTERFACES
-// ============================================================================
 
+/* START TYPES & INTERFACES */
 export type Gender = 'Male' | 'Female';
 export type ShiftCategory = '9am' | '10am' | 'support';
 export type PolicyType = 'nursery_female_only' | 'two_adult_class' | 'single_any';
@@ -135,10 +133,11 @@ interface ScheduleApiPostResponse {
   error?: string;
 }
 
-// ============================================================================
-// CONSTANTS & MINISTRY CONFIGURATION (25 ROLES TOTAL)
-// ============================================================================
+/* END TYPES & INTERFACES */
 
+
+
+/* START CONSTANTS & MINISTRY CONFIGURATION (25 ROLES TOTAL)*/
 const MONTH_NAMES: readonly string[] = [
   'January',
   'February',
@@ -177,7 +176,7 @@ const ROLE_GROUPS: RoleGroup[] = [
   {
     id: 'reg-desk',
     name: 'Registration Desk',
-    time: '8:45 AM – 10:15 AM',
+    time: '8:45 AM – 12:15 PM',
     category: 'support',
     policyType: 'single_any',
     description: 'Welcome families, check in children, and guide visitors.',
@@ -189,7 +188,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '9:00 AM – 10:00 AM',
     category: '9am',
     policyType: 'nursery_female_only',
-    description: 'Infant & toddler care (0–6 months). Female volunteers only per Policy #2.',
+    description: 'Infant & toddler care (0–2 Years). Female volunteers only per Policy #2.',
     slots: [{ id: 'nursery-9am-1', title: 'Nursery Caregiver', roleType: 'Caregiver' }],
   },
   {
@@ -198,7 +197,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '9:00 AM – 10:00 AM',
     category: '9am',
     policyType: 'two_adult_class',
-    description: 'First service early childhood class. Requires Two-Adult Rule compliance.',
+    description: 'During AM Class. Requires Two-Adult Rule compliance.',
     slots: [
       { id: '3-6-9am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '3-6-9am-asst', title: 'Assistant', roleType: 'Assistant' },
@@ -210,7 +209,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '9:00 AM – 10:00 AM',
     category: '9am',
     policyType: 'two_adult_class',
-    description: 'First service elementary class. Requires Two-Adult Rule compliance.',
+    description: 'During AM Class. Requires Two-Adult Rule compliance.',
     slots: [
       { id: '7-11-9am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '7-11-9am-asst', title: 'Assistant', roleType: 'Assistant' },
@@ -219,10 +218,10 @@ const ROLE_GROUPS: RoleGroup[] = [
   {
     id: 'praise-time',
     name: 'Praise Time',
-    time: '9:45 AM – 10:15 AM',
-    category: 'support',
+    time: '9:55 AM – 10:30 AM',
+    category: '10am',
     policyType: 'single_any',
-    description: 'Lead children’s worship songs and memory verse actions.',
+    description: 'Lead children’s worship songs based on the New City Catechism Questions.',
     slots: [{ id: 'praise-time-1', title: 'Praise Time Leader', roleType: 'Leader' }],
   },
   {
@@ -244,7 +243,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Preschool class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '3-4-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '3-4-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -257,7 +256,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Kindergarten class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '5-6-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '5-6-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -270,7 +269,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Lower primary class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '7-8-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '7-8-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -283,7 +282,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     time: '10:00 AM – 12:00 PM',
     category: '10am',
     policyType: 'two_adult_class',
-    description: 'Pre-teen class. Requires Two-Adult Rule (mixed-gender & non-spouses).',
+    description: 'During the service. Requires Two-Adult Rule (mixed-gender & non-spouses).',
     slots: [
       { id: '9-11-10am-teacher', title: 'Teacher', roleType: 'Teacher' },
       { id: '9-11-10am-asst1', title: 'Assistant 1', roleType: 'Assistant' },
@@ -297,15 +296,12 @@ const ROLE_GROUPS: RoleGroup[] = [
     category: 'support',
     policyType: 'two_adult_class',
     description: 'Supervise hallways and accompany children during bathroom breaks.',
-    slots: [
-      { id: 'hall-monitor-1', title: 'Hall Monitor 1', roleType: 'Monitor' },
-      { id: 'hall-monitor-2', title: 'Hall Monitor 2', roleType: 'Monitor' },
-    ],
+    slots: [{ id: 'hall-monitor-1', title: 'Hall Monitor 1', roleType: 'Monitor' },],
   },
   {
     id: 'afternoon-minder',
     name: 'Afternoon Service Minder',
-    time: '12:00 PM – 2:00 PM',
+    time: '1:30 PM – 3:00 PM',
     category: 'support',
     policyType: 'single_any',
     description: 'Supervise children remaining during the afternoon service.',
@@ -313,7 +309,7 @@ const ROLE_GROUPS: RoleGroup[] = [
   },
 ];
 
-const TOTAL_ROLES_COUNT = ROLE_GROUPS.reduce((sum, group) => sum + group.slots.length, 0); // 25
+const TOTAL_ROLES_COUNT = ROLE_GROUPS.reduce((sum, group) => sum + group.slots.length, 0); // 24
 
 // ============================================================================
 // DATE & SAFEGUARDING HELPER FUNCTIONS
@@ -1491,11 +1487,11 @@ export default function SundaySchoolSchedulePage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
-                    { id: 'all', label: 'All Roles (25)' },
+                    { id: 'all', label: 'All Roles (24)' },
                     { id: 'open', label: 'Open Spots' },
-                    { id: '9am', label: '9:00 AM Shift' },
-                    { id: '10am', label: '10:00 AM Shift' },
-                    { id: 'support', label: 'Support & Desk' },
+                    { id: '9am', label: '9:00 AM Session' },
+                    { id: '10am', label: '10:00 AM Session' },
+                    { id: 'support', label: 'Support & Registration' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -1529,7 +1525,7 @@ export default function SundaySchoolSchedulePage() {
             {/* Role Groups Grid */}
             {isLoading ? (
               <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-sm text-stone-500">
-                Loading {MONTH_NAMES[selectedMonth]} {selectedYear} schedule from Neon Postgres...
+                Loading {MONTH_NAMES[selectedMonth]} {selectedYear} schedule from the Database...
               </div>
             ) : filteredGroups.length === 0 ? (
               <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-sm text-stone-500">
