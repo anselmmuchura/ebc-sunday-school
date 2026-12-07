@@ -165,7 +165,7 @@ const SHORT_MONTHS: readonly string[] = [
 
 const AVAILABLE_YEARS: readonly number[] = [2027, 2028];
 const COORDINATOR_PIN = '2001';
-const PHONE_FORMAT_REGEX = /^07\d{8}$/;
+const PHONE_FORMAT_REGEX = /^(?:\+[1-9]\d{6,14}|0\d{9})$/;
 
 const ROLE_GROUPS: RoleGroup[] = [
   {
@@ -358,7 +358,10 @@ function normalizeName(name: string): string {
 }
 
 function normalizePhone(phone: string): string {
-  return phone.replace(/\D/g, '');
+  const trimmed = phone.trim();
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  return hasPlus ? `+${digits}` : digits;
 }
 
 function getGroupCompliance(
@@ -475,7 +478,7 @@ function validateSignup({
   if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
     return {
       valid: false,
-      error: 'Please enter a valid phone number in the format 07xxxxxxxx.',
+      error: 'Please enter a valid local (07xxxxxxxx) or international (+254...) phone number',
     };
   }
 
