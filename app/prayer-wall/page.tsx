@@ -366,81 +366,6 @@ export default function PrayerWallPage() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 pt-8 space-y-8">
-        {/* Submit Prayer Request Form */}
-        <section className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-2xs space-y-4">
-          <div>
-            <h2 className="text-base font-extrabold text-stone-900">Share a Prayer Request</h2>
-            <p className="text-xs text-stone-500 mt-0.5">
-              Post a prayer need for your Sunday School class, children, or ministry team.
-            </p>
-          </div>
-
-          {formError && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
-              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
-              <span>{formError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handlePrayerSubmit} className="space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Your Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={prayerName}
-                  onChange={(e) => setPrayerName(e.target.value)}
-                  placeholder="e.g. Sister Hannah"
-                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Ministry Role *
-                </label>
-                <select
-                  value={prayerRole}
-                  onChange={(e) => setPrayerRole(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-sm"
-                >
-                  {MINISTRY_ROLE_OPTIONS.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1">
-                Prayer Request *
-              </label>
-              <textarea
-                rows={2}
-                required
-                value={prayerText}
-                onChange={(e) => setPrayerText(e.target.value)}
-                placeholder="e.g. Pray for smooth transitions for new infants joining the 0-6m nursery group today!"
-                className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition disabled:opacity-50"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{isSaving ? 'Posting...' : 'Post Prayer Request'}</span>
-            </button>
-          </form>
-        </section>
-
         {/* Tabs: Ongoing Prayer Items vs Answered Prayers */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -644,6 +569,83 @@ export default function PrayerWallPage() {
             </div>
           )}
         </section>
+        
+        {/* Submit Prayer Request Form */}
+        <section className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-2xs space-y-4">
+          <div>
+            <h2 className="text-base font-extrabold text-stone-900">Share a Prayer Request</h2>
+            <p className="text-xs text-stone-500 mt-0.5">
+              Post a prayer need for your Sunday School class, children, or ministry team.
+            </p>
+          </div>
+
+          {formError && (
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handlePrayerSubmit} className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Your Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={prayerName}
+                  onChange={(e) => setPrayerName(e.target.value)}
+                  placeholder="e.g. Sister Hannah"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Ministry Role *
+                </label>
+                <select
+                  value={prayerRole}
+                  onChange={(e) => setPrayerRole(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-sm"
+                >
+                  {MINISTRY_ROLE_OPTIONS.map((role) => (
+                    <option key={role} value={role}>
+                      {role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-stone-700 mb-1">
+                Prayer Request *
+              </label>
+              <textarea
+                rows={2}
+                required
+                value={prayerText}
+                onChange={(e) => setPrayerText(e.target.value)}
+                placeholder="e.g. Pray for smooth transitions for new infants joining the 0-6m nursery group today!"
+                className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Posting...' : 'Post Prayer Request'}</span>
+            </button>
+          </form>
+        </section>
+
+        
       </main>
 
       {/* Coordinator PIN Modal */}
