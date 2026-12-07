@@ -488,7 +488,7 @@ function validateSignup({
   if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
     return {
       valid: false,
-      error: 'Please enter a valid local (07xxxxxxxx) or international (+254...) phone number',
+      error: 'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number',
     };
   }
 
@@ -826,7 +826,7 @@ export default function SundaySchoolSchedulePage() {
 
     const cleanPhone = normalizePhone(deregisterPhone);
     if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
-      setDeregisterError('Please enter your phone number in the format 07xxxxxxxx.');
+      setDeregisterError('Please enter your phone number in the format 07xxxxxxxx or +2547xxxxxxxx.');
       return;
     }
 
@@ -978,7 +978,7 @@ export default function SundaySchoolSchedulePage() {
       return;
     }
     if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
-      setDirError('Phone number must be in the format 07xxxxxxxx.');
+      setDirError('Phone number must be in the format 07xxxxxxxx or +2547xxxxxxxx.');
       return;
     }
 
@@ -1863,16 +1863,16 @@ export default function SundaySchoolSchedulePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Phone Number (07xxxxxxxx) *
+                    Phone Number *
                   </label>
                   <input
                     type="tel"
                     inputMode="numeric"
-                    maxLength={10}
+                    maxLength={13}
                     required
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
-                    placeholder="07xxxxxxxx"
+                    placeholder="+2547xxxxxxxx"
                     className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
                   />
                 </div>
@@ -1965,7 +1965,7 @@ export default function SundaySchoolSchedulePage() {
             </div>
 
             <p className="text-xs text-stone-700">
-              Enter the phone number (<span className="font-mono font-semibold">07xxxxxxxx</span>)
+              Enter the phone number (<span className="font-mono font-semibold">07xxxxxxxx</span> or <span className="font-mono font-semibold">+2547xxxxxxxx</span>)
               used during signup to remove this name and reopen the role.
             </p>
 
@@ -1979,16 +1979,16 @@ export default function SundaySchoolSchedulePage() {
             <form onSubmit={handleDeregisterSubmit} className="space-y-3">
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Phone Number (07xxxxxxxx) *
+                  Phone Number *
                 </label>
                 <input
                   type="tel"
                   inputMode="numeric"
-                  maxLength={10}
+                  maxLength={13}
                   required
                   value={deregisterPhone}
                   onChange={(e) => setDeregisterPhone(e.target.value)}
-                  placeholder="07xxxxxxxx"
+                  placeholder="07xxxxxxxx or +2547xxxxxxxx"
                   className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
                 />
               </div>
