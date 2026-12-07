@@ -1872,7 +1872,7 @@ export default function SundaySchoolSchedulePage() {
                     required
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
-                    placeholder="+2547xxxxxxxx"
+                    placeholder="07xxxxxxxx"
                     className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
                   />
                 </div>
@@ -1988,7 +1988,7 @@ export default function SundaySchoolSchedulePage() {
                   required
                   value={deregisterPhone}
                   onChange={(e) => setDeregisterPhone(e.target.value)}
-                  placeholder="07xxxxxxxx or +2547xxxxxxxx"
+                  placeholder="07xxxxxxxx"
                   className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
                 />
               </div>

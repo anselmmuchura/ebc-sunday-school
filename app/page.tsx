@@ -60,7 +60,7 @@ export default function ChildrensMinistryLandingPage() {
                 </span>
               </div>
               <h2 className="text-lg font-extrabold text-stone-900 mt-4 group-hover:text-amber-900">
-                Volunteer Sign-Up
+                Volunteers Schedule
               </h2>
               <p className="text-xs sm:text-sm text-stone-600 mt-1.5 leading-relaxed">
                 View monthly Sunday School rosters, sign up for open class or nursery roles, and
@@ -167,7 +167,7 @@ export default function ChildrensMinistryLandingPage() {
                   Available for All
                 </span>
               </div>
-              <h2 className="text-lg font-extrabold text-stone-900 mt-4">Documents</h2>
+              <h2 className="text-lg font-extrabold text-stone-900 mt-4">Volunteer Documents</h2>
               <p className="text-xs sm:text-sm text-stone-600 mt-1.5 leading-relaxed">
                 Ministry SOPs, Child Safeguarding Policy, Volunteer Handbooks, and Sunday check-in
                 guides.
