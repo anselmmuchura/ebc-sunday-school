@@ -23,7 +23,14 @@ export default function DocumentReaderPage({
   params: Promise<{ slug: string }>;
 }) {
   return (
-    <Suspense
+    <div>
+      <style>{`
+        .document-reader-wrapper p  a {
+          text-decoration: underline !important;
+          color: lightblue !important;
+        }
+      `}</style>
+      <Suspense
       fallback={
         <div className="min-h-screen bg-[#F7F4EF] text-stone-600 p-8 text-sm">
           Loading document...
@@ -32,5 +39,6 @@ export default function DocumentReaderPage({
     >
       <ResolvedDocumentReader params={params} />
     </Suspense>
+    </div>
   );
 }

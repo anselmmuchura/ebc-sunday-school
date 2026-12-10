@@ -1,12 +1,10 @@
 'use client';
 
-
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   ShieldAlert,
   Calendar,
-  Users,
   UserCheck,
   UserPlus,
   Clock,
@@ -24,16 +22,12 @@ import {
   Filter,
   X,
   Search,
-  UserCog,
   CalendarDays,
   ChevronDown,
   ChevronUp,
   RefreshCw,
   ArrowLeft,
 } from 'lucide-react';
-
-
-
 
 /* START TYPES & INTERFACES */
 export type Gender = 'Male' | 'Female';
@@ -82,6 +76,7 @@ export interface VolunteerAssignment {
   phone: string;
   gender: Gender;
   spouseName: string;
+  notes?: string;
   signedUpAt: string;
   swaps: SwapNote[];
 }
@@ -94,7 +89,19 @@ export interface SignupModalState {
   slot: RoleSlot;
 }
 
+export interface AddNoteModalState {
+  group: RoleGroup;
+  slot: RoleSlot;
+  volunteer: VolunteerAssignment;
+}
+
 export interface DeregisterModalState {
+  group: RoleGroup;
+  slot: RoleSlot;
+  volunteer: VolunteerAssignment;
+}
+
+export interface DeleteNoteModalState {
   group: RoleGroup;
   slot: RoleSlot;
   volunteer: VolunteerAssignment;
@@ -140,9 +147,7 @@ interface ScheduleApiPostResponse {
 
 /* END TYPES & INTERFACES */
 
-
-
-/* START CONSTANTS & MINISTRY CONFIGURATION (25 ROLES TOTAL)*/
+/* START CONSTANTS & MINISTRY CONFIGURATION (24 ROLES TOTAL) */
 const MONTH_NAMES: readonly string[] = [
   'January',
   'February',
@@ -301,7 +306,7 @@ const ROLE_GROUPS: RoleGroup[] = [
     category: 'support',
     policyType: 'two_adult_class',
     description: 'Supervise hallways and accompany children during bathroom breaks.',
-    slots: [{ id: 'hall-monitor-1', title: 'Hall Monitor 1', roleType: 'Monitor' },],
+    slots: [{ id: 'hall-monitor-1', title: 'Hall Monitor 1', roleType: 'Monitor' }],
   },
   {
     id: 'afternoon-minder',
@@ -314,7 +319,7 @@ const ROLE_GROUPS: RoleGroup[] = [
   },
 ];
 
-const TOTAL_ROLES_COUNT = ROLE_GROUPS.reduce((sum, group) => sum + group.slots.length, 0); // 24
+const TOTAL_ROLES_COUNT = ROLE_GROUPS.reduce((sum, group) => sum + group.slots.length, 0);
 
 // ============================================================================
 // DATE & SAFEGUARDING HELPER FUNCTIONS
@@ -488,7 +493,8 @@ function validateSignup({
   if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
     return {
       valid: false,
-      error: 'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number',
+      error:
+        'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number',
     };
   }
 
@@ -572,7 +578,7 @@ function validateSignup({
 
 export default function SundaySchoolSchedulePage() {
   // Navigation & View States (Starts in January 2027)
-  const [viewMode, setViewMode] = useState<ViewMode>('volunteer');
+  const [viewMode] = useState<ViewMode>('volunteer');
   const [calendarScope, setCalendarScope] = useState<CalendarScope>('month');
   const [selectedYear, setSelectedYear] = useState<number>(2027);
   const [selectedMonth, setSelectedMonth] = useState<number>(0); // January 2027
@@ -603,13 +609,25 @@ export default function SundaySchoolSchedulePage() {
   const [formPhone, setFormPhone] = useState<string>('');
   const [formGender, setFormGender] = useState<Gender>('Female');
   const [formSpouseName, setFormSpouseName] = useState<string>('');
+  const [formNotes, setFormNotes] = useState<string>('');
   const [formApprovedConfirmed, setFormApprovedConfirmed] = useState<boolean>(true);
   const [formError, setFormError] = useState<string>('');
+
+  // Add / Edit Note Modal State (Volunteer phone verification)
+  const [addNoteModal, setAddNoteModal] = useState<AddNoteModalState | null>(null);
+  const [addNotePhone, setAddNotePhone] = useState<string>('');
+  const [addNoteText, setAddNoteText] = useState<string>('');
+  const [addNoteError, setAddNoteError] = useState<string>('');
 
   // Deregister Modal State (Volunteer & Coordinator)
   const [deregisterModal, setDeregisterModal] = useState<DeregisterModalState | null>(null);
   const [deregisterPhone, setDeregisterPhone] = useState<string>('');
   const [deregisterError, setDeregisterError] = useState<string>('');
+
+  // Delete Note Modal State (Phone verification)
+  const [deleteNoteModal, setDeleteNoteModal] = useState<DeleteNoteModalState | null>(null);
+  const [deleteNotePhone, setDeleteNotePhone] = useState<string>('');
+  const [deleteNoteError, setDeleteNoteError] = useState<string>('');
 
   // Swap / Step-in Modal State (Coordinator)
   const [swapModal, setSwapModal] = useState<SwapModalState | null>(null);
@@ -700,7 +718,10 @@ export default function SundaySchoolSchedulePage() {
           group.name.toLowerCase().includes(q) || group.description.toLowerCase().includes(q);
         const matchesVolunteer = group.slots.some((s) => {
           const vol = activeMonthAssignments[s.id];
-          return vol ? vol.fullName.toLowerCase().includes(q) : false;
+          return vol
+            ? vol.fullName.toLowerCase().includes(q) ||
+                Boolean(vol.notes && vol.notes.toLowerCase().includes(q))
+            : false;
         });
         if (!matchesGroup && !matchesVolunteer) return false;
       }
@@ -725,6 +746,7 @@ export default function SundaySchoolSchedulePage() {
     setFormPhone('');
     setFormGender('Female');
     setFormSpouseName('');
+    setFormNotes('');
     setFormApprovedConfirmed(true);
     setFormError('');
   };
@@ -789,6 +811,7 @@ export default function SundaySchoolSchedulePage() {
           phone: cleanPhone,
           gender: formGender,
           spouseName: formSpouseName.trim(),
+          notes: formNotes.trim(),
         }),
       });
       const data = (await res.json()) as ScheduleApiPostResponse;
@@ -810,6 +833,65 @@ export default function SundaySchoolSchedulePage() {
     }
   };
 
+  const openAddNoteModal = (
+    group: RoleGroup,
+    slot: RoleSlot,
+    volunteer: VolunteerAssignment
+  ) => {
+    setAddNoteModal({ group, slot, volunteer });
+    setAddNotePhone('');
+    setAddNoteText(volunteer.notes ?? '');
+    setAddNoteError('');
+  };
+
+  const handleAddNoteSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!addNoteModal || isSaving) return;
+
+    const cleanPhone = normalizePhone(addNotePhone);
+    if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
+      setAddNoteError(
+        'Please enter your phone number in the format 07xxxxxxxx or +2547xxxxxxxx.'
+      );
+      return;
+    }
+
+    if (normalizePhone(addNoteModal.volunteer.phone) !== cleanPhone) {
+      setAddNoteError('Phone number does not match the number registered for this volunteer.');
+      return;
+    }
+
+    setIsSaving(true);
+    setAddNoteError('');
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_notes',
+          monthKey: activeMonthKey,
+          slotId: addNoteModal.slot.id,
+          phone: cleanPhone,
+          notes: addNoteText.trim(),
+        }),
+      });
+      const data = (await res.json()) as ScheduleApiPostResponse;
+      if (!res.ok) {
+        setAddNoteError(data.error || 'Could not save note.');
+        return;
+      }
+
+      const volName = addNoteModal.volunteer.fullName;
+      setAddNoteModal(null);
+      await loadFromDatabase(true);
+      showToast(`Saved note for ${volName}.`);
+    } catch {
+      setAddNoteError('Network error while saving note. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const openDeregisterModal = (
     group: RoleGroup,
     slot: RoleSlot,
@@ -826,7 +908,9 @@ export default function SundaySchoolSchedulePage() {
 
     const cleanPhone = normalizePhone(deregisterPhone);
     if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
-      setDeregisterError('Please enter your phone number in the format 07xxxxxxxx or +2547xxxxxxxx.');
+      setDeregisterError(
+        'Please enter your phone number in the format 07xxxxxxxx or +2547xxxxxxxx.'
+      );
       return;
     }
 
@@ -864,6 +948,90 @@ export default function SundaySchoolSchedulePage() {
       showToast(`${removedName} deregistered from ${groupName} (${slotTitle}). Role is now open.`);
     } catch {
       setDeregisterError('Network error while deregistering. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const openDeleteNoteModal = (
+    group: RoleGroup,
+    slot: RoleSlot,
+    volunteer: VolunteerAssignment
+  ) => {
+    setDeleteNoteModal({ group, slot, volunteer });
+    setDeleteNotePhone('');
+    setDeleteNoteError('');
+  };
+
+  const handleDeleteNoteSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!deleteNoteModal || isSaving) return;
+
+    const cleanPhone = normalizePhone(deleteNotePhone);
+    if (!PHONE_FORMAT_REGEX.test(cleanPhone)) {
+      setDeleteNoteError(
+        'Please enter your phone number in the format 07xxxxxxxx or +2547xxxxxxxx.'
+      );
+      return;
+    }
+
+    if (normalizePhone(deleteNoteModal.volunteer.phone) !== cleanPhone) {
+      setDeleteNoteError('Phone number does not match the number registered for this volunteer.');
+      return;
+    }
+
+    setIsSaving(true);
+    setDeleteNoteError('');
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete_note',
+          monthKey: activeMonthKey,
+          slotId: deleteNoteModal.slot.id,
+          phone: cleanPhone,
+        }),
+      });
+      const data = (await res.json()) as ScheduleApiPostResponse;
+      if (!res.ok) {
+        setDeleteNoteError(data.error || 'Could not delete note.');
+        return;
+      }
+
+      const volName = deleteNoteModal.volunteer.fullName;
+      setDeleteNoteModal(null);
+      await loadFromDatabase(true);
+      showToast(`Deleted note for ${volName}.`);
+    } catch {
+      setDeleteNoteError('Network error while deleting note. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteNoteCoordinator = async (
+    group: RoleGroup,
+    slot: RoleSlot,
+    volunteerName: string
+  ) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete_note',
+          monthKey: activeMonthKey,
+          slotId: slot.id,
+          coordinatorOverride: true,
+        }),
+      });
+      if (res.ok) {
+        await loadFromDatabase(true);
+        showToast(`Deleted note for ${volunteerName} (${group.name} · ${slot.title}).`);
+      }
     } finally {
       setIsSaving(false);
     }
@@ -1033,11 +1201,18 @@ export default function SundaySchoolSchedulePage() {
         const vol = activeMonthAssignments[slot.id];
         if (vol) {
           let line = `• ${slot.title}: ${vol.fullName}`;
+          const noteParts: string[] = [];
+          if (vol.notes) {
+            noteParts.push(vol.notes);
+          }
           if (vol.swaps.length > 0) {
             const swapNotes = vol.swaps
               .map((sw) => `${sw.sundayDate} → ${sw.substituteName} stepping in`)
               .join('; ');
-            line += ` _(Note: ${swapNotes})_`;
+            noteParts.push(swapNotes);
+          }
+          if (noteParts.length > 0) {
+            line += ` _(Note: ${noteParts.join(' | ')})_`;
           }
           lines.push(line);
         } else {
@@ -1169,7 +1344,7 @@ export default function SundaySchoolSchedulePage() {
               </h1>
             </div>
 
-            {/* Right Controls: Live Sync + View Switcher + Scope Switcher */}
+            {/* Right Controls: Live Sync + Ministry Hub */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1188,7 +1363,6 @@ export default function SundaySchoolSchedulePage() {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Ministry Hub</span>
               </Link>
-            
             </div>
           </div>
         </div>
@@ -1244,8 +1418,8 @@ export default function SundaySchoolSchedulePage() {
               </p>
               <ul className="pl-4 space-y-1">
                 <li>
-                  when the presence is required for purposes of sign-in or sign-off for the
-                  child to the adult responsible for the nursery care.
+                  when the presence is required for purposes of sign-in or sign-off for the child
+                  to the adult responsible for the nursery care.
                 </li>
                 <li>
                   when the presence is required for purposes of attending to the child at the
@@ -1260,7 +1434,7 @@ export default function SundaySchoolSchedulePage() {
             </div>
           )}
         </section>
-        
+
         {/* Month / Year Navigator & Progress Card */}
         <section className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-4">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -1349,8 +1523,6 @@ export default function SundaySchoolSchedulePage() {
             />
           </div>
         </section>
-
-        
 
         {/* YEAR OVERVIEW MODE */}
         {calendarScope === 'year' ? (
@@ -1502,7 +1674,7 @@ export default function SundaySchoolSchedulePage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
-                    { id: 'all', label: 'All Roles (24)' },
+                    { id: 'all', label: `All Roles (${TOTAL_ROLES_COUNT})` },
                     { id: 'open', label: 'Open Spots' },
                     { id: '9am', label: '9:00 AM Session' },
                     { id: '10am', label: '10:00 AM Session' },
@@ -1617,7 +1789,7 @@ export default function SundaySchoolSchedulePage() {
 
                                 {assignedVol ? (
                                   <div className="mt-1.5 space-y-1.5">
-                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-start justify-between gap-2">
                                       <div>
                                         <div className="flex items-center gap-2 flex-wrap">
                                           <span className="text-sm font-bold text-stone-900">
@@ -1639,7 +1811,7 @@ export default function SundaySchoolSchedulePage() {
                                         </span>
                                       </div>
 
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex flex-col items-end gap-1 shrink-0">
                                         <button
                                           type="button"
                                           disabled={isSaving}
@@ -1650,6 +1822,19 @@ export default function SundaySchoolSchedulePage() {
                                         >
                                           Deregister
                                         </button>
+
+                                        {!assignedVol.notes && (
+                                          <button
+                                            type="button"
+                                            disabled={isSaving}
+                                            onClick={() =>
+                                              openAddNoteModal(group, slot, assignedVol)
+                                            }
+                                            className="text-xs font-semibold text-amber-900 hover:text-amber-950 hover:underline disabled:opacity-50"
+                                          >
+                                            Add Note
+                                          </button>
+                                        )}
 
                                         {viewMode === 'coordinator' && coordinatorUnlocked && (
                                           <button
@@ -1671,6 +1856,53 @@ export default function SundaySchoolSchedulePage() {
                                         )}
                                       </div>
                                     </div>
+
+                                    {assignedVol.notes && (
+                                      <div className="flex items-start justify-between gap-2 text-xs bg-amber-50 text-amber-950 px-2.5 py-1.5 rounded-lg border border-amber-200">
+                                        <span>
+                                          <strong>Volunteer Note:</strong> {assignedVol.notes}
+                                        </span>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                          <button
+                                            type="button"
+                                            disabled={isSaving}
+                                            onClick={() =>
+                                              openAddNoteModal(group, slot, assignedVol)
+                                            }
+                                            className="font-semibold text-amber-900 hover:text-amber-950 hover:underline disabled:opacity-50"
+                                          >
+                                            Edit Note
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={isSaving}
+                                            onClick={() =>
+                                              openDeleteNoteModal(group, slot, assignedVol)
+                                            }
+                                            className="font-semibold text-rose-700 hover:text-rose-900 hover:underline disabled:opacity-50"
+                                          >
+                                            Delete Note
+                                          </button>
+                                          {viewMode === 'coordinator' && coordinatorUnlocked && (
+                                            <button
+                                              type="button"
+                                              disabled={isSaving}
+                                              onClick={() =>
+                                                handleDeleteNoteCoordinator(
+                                                  group,
+                                                  slot,
+                                                  assignedVol.fullName
+                                                )
+                                              }
+                                              title="Coordinator direct delete note"
+                                              className="font-semibold text-stone-600 hover:text-rose-700 disabled:opacity-50"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
 
                                     {viewMode === 'coordinator' && coordinatorUnlocked && (
                                       <div className="flex items-center justify-between gap-2 text-xs text-stone-600 pt-0.5">
@@ -1748,7 +1980,7 @@ export default function SundaySchoolSchedulePage() {
       {/* ===================================================================== */}
       {signupModal && (
         <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
@@ -1906,6 +2138,22 @@ export default function SundaySchoolSchedulePage() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Notes / Unavailable Sundays (optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder={`e.g. Cannot make ${sundayDropdownOptions[0] ?? '2nd Sunday'} — out of town`}
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+                <p className="text-[11px] text-stone-500 mt-1">
+                  Share any Sunday you cannot make or availability notes for the Coordinator.
+                </p>
+              </div>
+
               <label className="flex items-start gap-2 text-xs text-stone-700 pt-1 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1914,7 +2162,8 @@ export default function SundaySchoolSchedulePage() {
                   className="mt-0.5 rounded border-stone-300"
                 />
                 <span>
-                  I confirm that I am an approved Children’s Ministry Volunteer and have signed the EBC Child Protection Policy document.
+                  I confirm that I am an approved Children’s Ministry Volunteer and have signed the
+                  EBC Child Protection Policy document.
                 </span>
               </label>
 
@@ -1932,6 +2181,174 @@ export default function SundaySchoolSchedulePage() {
                   className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold disabled:opacity-50"
                 >
                   {isSaving ? 'Saving...' : 'Confirm Sign Up'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* ADD / EDIT NOTE PHONE VERIFICATION POPUP                              */}
+      {/* ===================================================================== */}
+      {addNoteModal && (
+        <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold text-stone-900">
+                  {addNoteModal.volunteer.notes ? 'Edit Note' : 'Add Note'} —{' '}
+                  {addNoteModal.volunteer.fullName}
+                </h3>
+                <p className="text-xs text-stone-600 mt-0.5">
+                  {addNoteModal.group.name} · {addNoteModal.slot.title} (
+                  {MONTH_NAMES[selectedMonth]} {selectedYear})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddNoteModal(null)}
+                className="p-1 rounded-lg text-stone-500 hover:bg-stone-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-stone-700">
+              Enter the phone number (
+              <span className="font-mono font-semibold">07xxxxxxxx</span> or{' '}
+              <span className="font-mono font-semibold">+2547xxxxxxxx</span>) used during signup to
+              save your note.
+            </p>
+
+            {addNoteError && (
+              <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+                <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>{addNoteError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleAddNoteSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={13}
+                  required
+                  value={addNotePhone}
+                  onChange={(e) => setAddNotePhone(e.target.value)}
+                  placeholder="07xxxxxxxx"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Notes / Unavailable Sundays
+                </label>
+                <textarea
+                  rows={3}
+                  value={addNoteText}
+                  onChange={(e) => setAddNoteText(e.target.value)}
+                  placeholder={`e.g. Cannot make ${sundayDropdownOptions[0] ?? '2nd Sunday'} — out of town`}
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setAddNoteModal(null)}
+                  className="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-3.5 py-2 rounded-xl bg-amber-900 hover:bg-amber-800 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {isSaving ? 'Saving...' : 'Save Note'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DELETE NOTE PHONE VERIFICATION POPUP                                  */}
+      {/* ===================================================================== */}
+      {deleteNoteModal && (
+        <div className="fixed inset-0 z-40 bg-stone-900/60 backdrop-blur-2xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold text-stone-900">
+                  Delete Note — {deleteNoteModal.volunteer.fullName}
+                </h3>
+                <p className="text-xs text-stone-600 mt-0.5">
+                  {deleteNoteModal.group.name} · {deleteNoteModal.slot.title} (
+                  {MONTH_NAMES[selectedMonth]} {selectedYear})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteNoteModal(null)}
+                className="p-1 rounded-lg text-stone-500 hover:bg-stone-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-stone-700">
+              Enter the phone number (
+              <span className="font-mono font-semibold">07xxxxxxxx</span> or{' '}
+              <span className="font-mono font-semibold">+2547xxxxxxxx</span>) used during signup to
+              delete this note while keeping the role assignment.
+            </p>
+
+            {deleteNoteError && (
+              <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-xs font-semibold text-rose-900">
+                <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>{deleteNoteError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleDeleteNoteSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={13}
+                  required
+                  value={deleteNotePhone}
+                  onChange={(e) => setDeleteNotePhone(e.target.value)}
+                  placeholder="07xxxxxxxx"
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeleteNoteModal(null)}
+                  className="px-3.5 py-2 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {isSaving ? 'Deleting...' : 'Delete Note'}
                 </button>
               </div>
             </form>
@@ -1965,8 +2382,10 @@ export default function SundaySchoolSchedulePage() {
             </div>
 
             <p className="text-xs text-stone-700">
-              Enter the phone number (<span className="font-mono font-semibold">07xxxxxxxx</span> or <span className="font-mono font-semibold">+2547xxxxxxxx</span>)
-              used during signup to remove this name and reopen the role.
+              Enter the phone number (
+              <span className="font-mono font-semibold">07xxxxxxxx</span> or{' '}
+              <span className="font-mono font-semibold">+2547xxxxxxxx</span>) used during signup to
+              remove this name and reopen the role.
             </p>
 
             {deregisterError && (
@@ -2156,7 +2575,7 @@ export default function SundaySchoolSchedulePage() {
                 <input
                   type="tel"
                   inputMode="numeric"
-                  maxLength={10}
+                  maxLength={13}
                   required
                   value={dirPhone}
                   onChange={(e) => setDirPhone(e.target.value)}

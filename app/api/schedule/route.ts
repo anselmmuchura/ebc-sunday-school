@@ -25,14 +25,18 @@ interface VolunteerAssignment {
   phone: string;
   gender: Gender;
   spouseName: string;
+  notes: string;
   signedUpAt: string;
   swaps: SwapNote[];
 }
 
-const PHONE_REGEX = /^07\d{8}$/;
+const PHONE_REGEX = /^(?:\+[1-9]\d{6,14}|0\d{9})$/;
 
 function normalizePhone(phone: string): string {
-  return phone.replace(/\D/g, '');
+  const trimmed = phone.trim();
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  return hasPlus ? `+${digits}` : digits;
 }
 
 function normalizeName(name: string): string {
@@ -73,9 +77,15 @@ async function ensureTables(sql: SqlClient) {
       phone TEXT NOT NULL,
       gender TEXT NOT NULL,
       spouse_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
       signed_up_at TEXT NOT NULL,
       UNIQUE(month_key, slot_id)
     )
+  `;
+
+  await sql`
+    ALTER TABLE assignments
+    ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT ''
   `;
 
   await sql`
@@ -101,7 +111,7 @@ export async function GET() {
     `;
 
     const assignRows = await sql`
-      SELECT id, month_key, slot_id, full_name, phone, gender, spouse_name, signed_up_at
+      SELECT id, month_key, slot_id, full_name, phone, gender, spouse_name, notes, signed_up_at
       FROM assignments
     `;
 
@@ -139,6 +149,7 @@ export async function GET() {
         phone: String(row.phone),
         gender: (row.gender === 'Male' ? 'Male' : 'Female') as Gender,
         spouseName: String(row.spouse_name ?? ''),
+        notes: String(row.notes ?? ''),
         signedUpAt: String(row.signed_up_at),
         swaps: swapsByAssignment[assignId] ?? [],
       };
@@ -175,6 +186,7 @@ export async function POST(request: Request) {
       const phone = normalizePhone(rawPhone);
       const gender: Gender = body.gender === 'Male' ? 'Male' : 'Female';
       const spouseName = typeof body.spouseName === 'string' ? body.spouseName.trim() : '';
+      const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
 
       if (!monthKey || !slotId || !fullName || !phone) {
         return NextResponse.json({ error: 'Missing required volunteer fields.' }, { status: 400 });
@@ -182,7 +194,10 @@ export async function POST(request: Request) {
 
       if (!PHONE_REGEX.test(phone)) {
         return NextResponse.json(
-          { error: 'Phone number must be in the format 07xxxxxxxx.' },
+          {
+            error:
+              'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number.',
+          },
           { status: 400 }
         );
       }
@@ -207,8 +222,8 @@ export async function POST(request: Request) {
 
       try {
         await sql`
-          INSERT INTO assignments (id, month_key, slot_id, full_name, phone, gender, spouse_name, signed_up_at)
-          VALUES (${id}, ${monthKey}, ${slotId}, ${fullName}, ${phone}, ${gender}, ${spouseName}, ${signedUpAt})
+          INSERT INTO assignments (id, month_key, slot_id, full_name, phone, gender, spouse_name, notes, signed_up_at)
+          VALUES (${id}, ${monthKey}, ${slotId}, ${fullName}, ${phone}, ${gender}, ${spouseName}, ${notes}, ${signedUpAt})
         `;
       } catch (dbErr) {
         const pgErr = dbErr as { code?: string };
@@ -229,6 +244,103 @@ export async function POST(request: Request) {
         INSERT INTO directory_volunteers (id, full_name, phone, gender, spouse_name, approved)
         VALUES (${dirId}, ${fullName}, ${phone}, ${gender}, ${spouseName}, TRUE)
         ON CONFLICT (full_name) DO NOTHING
+      `;
+
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'update_notes') {
+      const monthKey = typeof body.monthKey === 'string' ? body.monthKey.trim() : '';
+      const slotId = typeof body.slotId === 'string' ? body.slotId.trim() : '';
+      const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const phone = normalizePhone(rawPhone);
+      const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+
+      if (!monthKey || !slotId) {
+        return NextResponse.json({ error: 'Month and role slot are required.' }, { status: 400 });
+      }
+
+      if (!PHONE_REGEX.test(phone)) {
+        return NextResponse.json(
+          {
+            error:
+              'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number.',
+          },
+          { status: 400 }
+        );
+      }
+
+      const existingRows = await sql`
+        SELECT phone FROM assignments
+        WHERE month_key = ${monthKey} AND slot_id = ${slotId}
+        LIMIT 1
+      `;
+
+      if (existingRows.length === 0) {
+        return NextResponse.json({ error: 'Assignment not found.' }, { status: 404 });
+      }
+
+      if (normalizePhone(String(existingRows[0].phone)) !== phone) {
+        return NextResponse.json(
+          { error: 'Phone number does not match this volunteer signup.' },
+          { status: 403 }
+        );
+      }
+
+      await sql`
+        UPDATE assignments
+        SET notes = ${notes}
+        WHERE month_key = ${monthKey} AND slot_id = ${slotId}
+      `;
+
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'delete_note') {
+      const monthKey = typeof body.monthKey === 'string' ? body.monthKey.trim() : '';
+      const slotId = typeof body.slotId === 'string' ? body.slotId.trim() : '';
+      const coordinatorOverride = body.coordinatorOverride === true;
+
+      if (!monthKey || !slotId) {
+        return NextResponse.json({ error: 'Month and role slot are required.' }, { status: 400 });
+      }
+
+      const existingRows = await sql`
+        SELECT phone FROM assignments
+        WHERE month_key = ${monthKey} AND slot_id = ${slotId}
+        LIMIT 1
+      `;
+
+      if (existingRows.length === 0) {
+        return NextResponse.json({ error: 'Assignment not found.' }, { status: 404 });
+      }
+
+      if (!coordinatorOverride) {
+        const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+        const phone = normalizePhone(rawPhone);
+
+        if (!PHONE_REGEX.test(phone)) {
+          return NextResponse.json(
+            {
+              error:
+                'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number.',
+            },
+            { status: 400 }
+          );
+        }
+
+        if (normalizePhone(String(existingRows[0].phone)) !== phone) {
+          return NextResponse.json(
+            { error: 'Phone number does not match this volunteer signup.' },
+            { status: 403 }
+          );
+        }
+      }
+
+      await sql`
+        UPDATE assignments
+        SET notes = ''
+        WHERE month_key = ${monthKey} AND slot_id = ${slotId}
       `;
 
       return NextResponse.json({ ok: true });
@@ -259,7 +371,10 @@ export async function POST(request: Request) {
 
         if (!PHONE_REGEX.test(phone)) {
           return NextResponse.json(
-            { error: 'Enter a valid phone number in the format 07xxxxxxxx.' },
+            {
+              error:
+                'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number.',
+            },
             { status: 400 }
           );
         }
@@ -331,7 +446,10 @@ export async function POST(request: Request) {
 
       if (!PHONE_REGEX.test(phone)) {
         return NextResponse.json(
-          { error: 'Phone number must be in the format 07xxxxxxxx.' },
+          {
+            error:
+              'Please enter a valid local (07xxxxxxxx) or international (+2547xxxxxxxx) phone number.',
+          },
           { status: 400 }
         );
       }
