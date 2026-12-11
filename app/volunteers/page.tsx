@@ -1805,10 +1805,6 @@ export default function SundaySchoolSchedulePage() {
                                             </span>
                                           )}
                                         </div>
-                                        {/* <span className="inline-flex items-center gap-1 text-xs text-stone-600 mt-0.5">
-                                          <Phone className="w-3 h-3" />
-                                          
-                                        </span> */}
                                       </div>
 
                                       <div className="flex flex-col items-end gap-1 shrink-0">
