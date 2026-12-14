@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ShieldAlert,
@@ -573,16 +574,68 @@ function validateSignup({
 }
 
 // ============================================================================
-// MAIN PAGE COMPONENT
+// INNER PAGE COMPONENT (READS ?year= & ?month= QUERY PARAMS & SCROLLS TO ROSTER)
 // ============================================================================
 
-export default function SundaySchoolSchedulePage() {
-  // Navigation & View States (Starts in January 2027)
+function SundaySchoolScheduleContent() {
+  const searchParams = useSearchParams();
+  const rosterSectionRef = useRef<HTMLElement | null>(null);
+  const hasScrolledForParamsRef = useRef<boolean>(false);
+
+  // Navigation & View States (Defaults to January 2027, synced with ?year= & ?month=)
   const [viewMode] = useState<ViewMode>('volunteer');
   const [calendarScope, setCalendarScope] = useState<CalendarScope>('month');
   const [selectedYear, setSelectedYear] = useState<number>(2027);
-  const [selectedMonth, setSelectedMonth] = useState<number>(0); // January 2027
+  const [selectedMonth, setSelectedMonth] = useState<number>(0); // 0 = Jan ... 11 = Dec
   const [policyExpanded, setPolicyExpanded] = useState<boolean>(true);
+
+useEffect(() => {
+    const yearParam = searchParams.get('year');
+    const monthParam = searchParams.get('month');
+    let appliedParam = false;
+
+    if (yearParam) {
+      const parsedYear = Number.parseInt(yearParam, 10);
+      if (!Number.isNaN(parsedYear) && parsedYear >= 2020 && parsedYear <= 2100) {
+        setSelectedYear(parsedYear);
+        appliedParam = true;
+      }
+    }
+
+    if (monthParam) {
+      const parsedMonth = Number.parseInt(monthParam, 10);
+      if (!Number.isNaN(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12) {
+        setSelectedMonth(parsedMonth - 1);
+        setCalendarScope('month');
+        appliedParam = true;
+      }
+    }
+
+    if (!appliedParam || hasScrolledForParamsRef.current) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const el = rosterSectionRef.current;
+      if (!el) return;
+
+      hasScrolledForParamsRef.current = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      // Fallback in case a custom scroll container or CSS rule blocks smooth scrollIntoView
+      window.setTimeout(() => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top > 120) {
+          window.scrollTo({
+            top: window.scrollY + rect.top - 24,
+            behavior: 'auto',
+          });
+        }
+      }, 450);
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [searchParams]);
 
   // Filters
   const [shiftFilter, setShiftFilter] = useState<ShiftFilter>('all');
@@ -1436,7 +1489,10 @@ export default function SundaySchoolSchedulePage() {
         </section>
 
         {/* Month / Year Navigator & Progress Card */}
-        <section className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-4">
+        <section
+          ref={rosterSectionRef}
+          className="scroll-mt-6 bg-white rounded-2xl border border-stone-200 p-4 sm:p-5 shadow-2xs space-y-4"
+        >
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2.5">
               {/* Scope Toggle (Month vs Year Overview) */}
@@ -2640,5 +2696,19 @@ export default function SundaySchoolSchedulePage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SundaySchoolSchedulePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F7F4EF] text-stone-700 p-8 text-center text-sm">
+          Loading volunteer schedule...
+        </div>
+      }
+    >
+      <SundaySchoolScheduleContent />
+    </Suspense>
   );
 }
